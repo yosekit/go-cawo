@@ -80,7 +80,7 @@ func TestCalculateCO2(t *testing.T) {
 	job := NewJob("test-job", JobTypeBatch, Resources{CPU: 4, RAMMB: 8192}, 60)
 
 	carbonIntensity := 200.0
-	co2 := job.calculateCO2(carbonIntensity)
+	co2 := job.CalculateCO2(carbonIntensity)
 
 	if co2 <= 0 {
 		t.Error("Expected positive CO2 calculation")

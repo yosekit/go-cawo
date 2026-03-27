@@ -17,11 +17,12 @@ func main() {
 	_ = godotenv.Load()
 
 	var (
-		host     = flag.String("host", getEnv("CAWO_SERVER_HOST", "localhost"), "Server host")
-		port     = flag.Int("port", getEnvInt("CAWO_SERVER_PORT", 8080), "Server port")
-		dbPath   = flag.String("db", getEnv("CAWO_DB_PATH", "./data/cawo.db"), "Database path")
-		apiKey   = flag.String("api-key", os.Getenv("ELECTRICITY_MAPS_API_KEY"), "Electricity Maps API key")
-		mockMode = flag.Bool("mock", false, "Use mock data instead of real API")
+		host           = flag.String("host", getEnv("CAWO_SERVER_HOST", "localhost"), "Server host")
+		port           = flag.Int("port", getEnvInt("CAWO_SERVER_PORT", 8080), "Server port")
+		dbPath         = flag.String("db", getEnv("CAWO_DB_PATH", "./data/cawo.db"), "Database path")
+		apiKey         = flag.String("api-key", os.Getenv("ELECTRICITY_MAPS_API_KEY"), "Electricity Maps API key")
+		mockMode       = flag.Bool("mock", false, "Use mock data instead of real API")
+		enableExecutor = flag.Bool("executor", false, "Enable Docker executor for job execution")
 	)
 
 	flag.Parse()
@@ -37,11 +38,12 @@ func main() {
 	}
 
 	config := api.ServerConfig{
-		Host:         *host,
-		Port:         *port,
-		DBPath:       *dbPath,
-		CarbonClient: carbonClient,
-		MockMode:     *mockMode,
+		Host:           *host,
+		Port:           *port,
+		DBPath:         *dbPath,
+		CarbonClient:   carbonClient,
+		MockMode:       *mockMode,
+		EnableExecutor: *enableExecutor,
 	}
 
 	server, err := api.NewServer(config)

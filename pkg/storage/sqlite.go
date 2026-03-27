@@ -47,6 +47,15 @@ func (s *SQLiteStorage) migrate() error {
 		estimated_co2_kg REAL,
 		actual_co2_kg REAL,
 		saved_co2_kg REAL,
+		
+		-- Новые поля для выполнения
+		container_id TEXT,
+		container_image TEXT,
+		container_command TEXT,
+		execution_time_ms INTEGER DEFAULT 0,
+		cpu_usage_percent REAL DEFAULT 0.0,
+		memory_usage_mb INTEGER DEFAULT 0,
+		
 		created_at TIMESTAMP NOT NULL,
 		scheduled_at TIMESTAMP,
 		started_at TIMESTAMP,
@@ -57,6 +66,7 @@ func (s *SQLiteStorage) migrate() error {
 	CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 	CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at);
 	CREATE INDEX IF NOT EXISTS idx_jobs_scheduled_region ON jobs(scheduled_region);
+	CREATE INDEX IF NOT EXISTS idx_jobs_container_id ON jobs(container_id);
 	`
 
 	_, err := s.db.Exec(schema)
@@ -77,19 +87,31 @@ func (s *SQLiteStorage) CreateJob(job *scheduler.Job) error {
 		}
 	}
 
+	var containerCommandJSON []byte
+	if job.ContainerCommand != nil {
+		containerCommandJSON, err = json.Marshal(job.ContainerCommand)
+		if err != nil {
+			return fmt.Errorf("failed to marshal container command: %w", err)
+		}
+	}
+
 	query := `
 		INSERT INTO jobs (
 			id, name, type, status, resources_json, duration_minutes,
 			constraints_json, scheduled_region, actual_region, carbon_intensity,
 			estimated_co2_kg, actual_co2_kg, saved_co2_kg,
+			container_id, container_image, container_command,
+			execution_time_ms, cpu_usage_percent, memory_usage_mb,
 			created_at, scheduled_at, started_at, completed_at, error_message
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err = s.db.Exec(query,
 		job.ID, job.Name, job.Type, job.Status, resourcesJSON, job.DurationMinutes,
 		constraintsJSON, job.ScheduledRegion, job.ActualRegion, job.CarbonIntensity,
 		job.EstimatedCO2KG, job.ActualCO2KG, job.SavedCO2KG,
+		job.ContainerID, job.ContainerImage, containerCommandJSON,
+		job.ExecutionTimeMS, job.CPUUsagePercent, job.MemoryUsageMB,
 		job.CreatedAt, job.ScheduledAt, job.StartedAt, job.CompletedAt, job.ErrorMessage,
 	)
 
@@ -105,6 +127,8 @@ func (s *SQLiteStorage) GetJob(id string) (*scheduler.Job, error) {
 		SELECT id, name, type, status, resources_json, duration_minutes,
 			   constraints_json, scheduled_region, actual_region, carbon_intensity,
 			   estimated_co2_kg, actual_co2_kg, saved_co2_kg,
+			   container_id, container_image, container_command,
+			   execution_time_ms, cpu_usage_percent, memory_usage_mb,
 			   created_at, scheduled_at, started_at, completed_at, error_message
 		FROM jobs
 		WHERE id = ?
@@ -119,6 +143,8 @@ func (s *SQLiteStorage) ListJobs(limit, offset int) ([]*scheduler.Job, error) {
 		SELECT id, name, type, status, resources_json, duration_minutes,
 			   constraints_json, scheduled_region, actual_region, carbon_intensity,
 			   estimated_co2_kg, actual_co2_kg, saved_co2_kg,
+			   container_id, container_image, container_command,
+			   execution_time_ms, cpu_usage_percent, memory_usage_mb,
 			   created_at, scheduled_at, started_at, completed_at, error_message
 		FROM jobs
 		ORDER BY created_at DESC
@@ -157,11 +183,21 @@ func (s *SQLiteStorage) UpdateJob(job *scheduler.Job) error {
 		}
 	}
 
+	var containerCommandJSON []byte
+	if job.ContainerCommand != nil {
+		containerCommandJSON, err = json.Marshal(job.ContainerCommand)
+		if err != nil {
+			return fmt.Errorf("failed to marshal container command: %w", err)
+		}
+	}
+
 	query := `
 		UPDATE jobs SET
 			name = ?, type = ?, status = ?, resources_json = ?, duration_minutes = ?,
 			constraints_json = ?, scheduled_region = ?, actual_region = ?, carbon_intensity = ?,
 			estimated_co2_kg = ?, actual_co2_kg = ?, saved_co2_kg = ?,
+			container_id = ?, container_image = ?, container_command = ?,
+			execution_time_ms = ?, cpu_usage_percent = ?, memory_usage_mb = ?,
 			scheduled_at = ?, started_at = ?, completed_at = ?, error_message = ?
 		WHERE id = ?
 	`
@@ -170,6 +206,8 @@ func (s *SQLiteStorage) UpdateJob(job *scheduler.Job) error {
 		job.Name, job.Type, job.Status, resourcesJSON, job.DurationMinutes,
 		constraintsJSON, job.ScheduledRegion, job.ActualRegion, job.CarbonIntensity,
 		job.EstimatedCO2KG, job.ActualCO2KG, job.SavedCO2KG,
+		job.ContainerID, job.ContainerImage, containerCommandJSON,
+		job.ExecutionTimeMS, job.CPUUsagePercent, job.MemoryUsageMB,
 		job.ScheduledAt, job.StartedAt, job.CompletedAt, job.ErrorMessage,
 		job.ID,
 	)
@@ -196,13 +234,15 @@ func (s *SQLiteStorage) Close() error {
 
 func (s *SQLiteStorage) scanJob(row *sql.Row) (*scheduler.Job, error) {
 	var job scheduler.Job
-	var resourcesJSON, constraintsJSON []byte
+	var resourcesJSON, constraintsJSON, containerCommandJSON []byte
 	var scheduledAt, startedAt, completedAt sql.NullTime
 
 	err := row.Scan(
 		&job.ID, &job.Name, &job.Type, &job.Status, &resourcesJSON, &job.DurationMinutes,
 		&constraintsJSON, &job.ScheduledRegion, &job.ActualRegion, &job.CarbonIntensity,
 		&job.EstimatedCO2KG, &job.ActualCO2KG, &job.SavedCO2KG,
+		&job.ContainerID, &job.ContainerImage, &containerCommandJSON,
+		&job.ExecutionTimeMS, &job.CPUUsagePercent, &job.MemoryUsageMB,
 		&job.CreatedAt, &scheduledAt, &startedAt, &completedAt, &job.ErrorMessage,
 	)
 
@@ -225,6 +265,12 @@ func (s *SQLiteStorage) scanJob(row *sql.Row) (*scheduler.Job, error) {
 		job.Constraints = &constraints
 	}
 
+	if len(containerCommandJSON) > 0 {
+		if err := json.Unmarshal(containerCommandJSON, &job.ContainerCommand); err != nil {
+			return nil, fmt.Errorf("failed to unmarshal container command: %w", err)
+		}
+	}
+
 	if scheduledAt.Valid {
 		job.ScheduledAt = &scheduledAt.Time
 	}
@@ -240,13 +286,15 @@ func (s *SQLiteStorage) scanJob(row *sql.Row) (*scheduler.Job, error) {
 
 func (s *SQLiteStorage) scanJobFromRows(rows *sql.Rows) (*scheduler.Job, error) {
 	var job scheduler.Job
-	var resourcesJSON, constraintsJSON []byte
+	var resourcesJSON, constraintsJSON, containerCommandJSON []byte
 	var scheduledAt, startedAt, completedAt sql.NullTime
 
 	err := rows.Scan(
 		&job.ID, &job.Name, &job.Type, &job.Status, &resourcesJSON, &job.DurationMinutes,
 		&constraintsJSON, &job.ScheduledRegion, &job.ActualRegion, &job.CarbonIntensity,
 		&job.EstimatedCO2KG, &job.ActualCO2KG, &job.SavedCO2KG,
+		&job.ContainerID, &job.ContainerImage, &containerCommandJSON,
+		&job.ExecutionTimeMS, &job.CPUUsagePercent, &job.MemoryUsageMB,
 		&job.CreatedAt, &scheduledAt, &startedAt, &completedAt, &job.ErrorMessage,
 	)
 
@@ -264,6 +312,12 @@ func (s *SQLiteStorage) scanJobFromRows(rows *sql.Rows) (*scheduler.Job, error) 
 			return nil, fmt.Errorf("failed to unmarshal constraints: %w", err)
 		}
 		job.Constraints = &constraints
+	}
+
+	if len(containerCommandJSON) > 0 {
+		if err := json.Unmarshal(containerCommandJSON, &job.ContainerCommand); err != nil {
+			return nil, fmt.Errorf("failed to unmarshal container command: %w", err)
+		}
 	}
 
 	if scheduledAt.Valid {
