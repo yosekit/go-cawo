@@ -5,48 +5,61 @@ import (
 	"log"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 
 	"github.com/joho/godotenv"
 	"github.com/yosekit/go-cawo/pkg/api"
 	"github.com/yosekit/go-cawo/pkg/carbon"
+	"github.com/yosekit/go-cawo/pkg/config"
 )
 
 func main() {
 	_ = godotenv.Load()
 
-	var (
-		host           = flag.String("host", getEnv("CAWO_SERVER_HOST", "localhost"), "Server host")
-		port           = flag.Int("port", getEnvInt("CAWO_SERVER_PORT", 8080), "Server port")
-		dbPath         = flag.String("db", getEnv("CAWO_DB_PATH", "./data/cawo.db"), "Database path")
-		apiKey         = flag.String("api-key", os.Getenv("ELECTRICITY_MAPS_API_KEY"), "Electricity Maps API key")
-		mockMode       = flag.Bool("mock", false, "Use mock data instead of real API")
-		enableExecutor = flag.Bool("executor", false, "Enable Docker executor for job execution")
-	)
+	appCfg, err := config.LoadConfig()
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
 
+	host := flag.String("host", appCfg.Server.Host, "Server host")
+	port := flag.Int("port", appCfg.Server.Port, "Server port")
+	apiKey := flag.String("api-key", appCfg.Carbon.APIKey, "Electricity Maps API key (overrides config / env)")
+	mock := flag.Bool("mock", appCfg.Carbon.MockMode, "Use mock carbon data")
+	enableExecutor := flag.Bool("executor", false, "Enable Docker executor")
 	flag.Parse()
 
+	if *apiKey != "" {
+		appCfg.Carbon.APIKey = *apiKey
+	}
+
+	mockMode := *mock
 	var carbonClient carbon.CarbonClient
-	if *mockMode {
+	if mockMode {
 		carbonClient = carbon.NewMockClient()
 	} else {
-		if *apiKey == "" {
-			log.Fatal("API key required. Set ELECTRICITY_MAPS_API_KEY or use --api-key flag, or use --mock flag")
+		key := appCfg.Carbon.APIKey
+		if key == "" {
+			log.Fatal("API key required: set in config.yaml, CAWO_CARBON_API_KEY / ELECTRICITY_MAPS_API_KEY, or --api-key; or use --mock")
 		}
-		carbonClient = carbon.NewClient(*apiKey)
+		carbonClient = carbon.NewClient(key)
 	}
 
-	config := api.ServerConfig{
+	serverCfg := api.ServerConfig{
 		Host:           *host,
 		Port:           *port,
-		DBPath:         *dbPath,
+		ReadTimeout:    appCfg.Server.ReadTimeout,
+		WriteTimeout:   appCfg.Server.WriteTimeout,
+		IdleTimeout:    appCfg.Server.IdleTimeout,
+		DatabaseDSN:    appCfg.Database.GetDatabaseDSN(),
 		CarbonClient:   carbonClient,
-		MockMode:       *mockMode,
+		MockMode:       mockMode,
 		EnableExecutor: *enableExecutor,
+		MetricsEnabled: appCfg.Metrics.Enabled,
+		MetricsPath:    appCfg.Metrics.Path,
+		Version:        "1.0.0",
 	}
 
-	server, err := api.NewServer(config)
+	server, err := api.NewServer(serverCfg)
 	if err != nil {
 		log.Fatalf("Failed to create server: %v", err)
 	}
@@ -65,20 +78,4 @@ func main() {
 	if err := server.Stop(); err != nil {
 		log.Printf("Error during shutdown: %v", err)
 	}
-}
-
-func getEnv(key, defaultValue string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return defaultValue
-}
-
-func getEnvInt(key string, defaultValue int) int {
-	if value := os.Getenv(key); value != "" {
-		if intValue, err := strconv.Atoi(value); err == nil {
-			return intValue
-		}
-	}
-	return defaultValue
 }

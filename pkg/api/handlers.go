@@ -1,11 +1,13 @@
 package api
 
 import (
+	"log"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yosekit/go-cawo/pkg/metrics"
 	"github.com/yosekit/go-cawo/pkg/regions"
 	"github.com/yosekit/go-cawo/pkg/scheduler"
 	"github.com/yosekit/go-cawo/pkg/storage"
@@ -14,12 +16,14 @@ import (
 type Handler struct {
 	storage   storage.Storage
 	scheduler *scheduler.Scheduler
+	metrics   *metrics.Metrics
 }
 
-func NewHandler(storage storage.Storage, scheduler *scheduler.Scheduler) *Handler {
+func NewHandler(storage storage.Storage, scheduler *scheduler.Scheduler, m *metrics.Metrics) *Handler {
 	return &Handler{
 		storage:   storage,
 		scheduler: scheduler,
+		metrics:   m,
 	}
 }
 
@@ -35,6 +39,9 @@ func (h *Handler) CreateJob(c *gin.Context) {
 
 	job := scheduler.NewJob(req.Name, req.Type, req.Resources, req.DurationMinutes)
 	job.Constraints = req.Constraints
+	if req.SchedulingStrategy != "" {
+		job.SchedulingStrategy = scheduler.NormalizeSchedulingStrategy(req.SchedulingStrategy)
+	}
 
 	if err := h.scheduler.ScheduleJob(job); err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{
@@ -50,6 +57,14 @@ func (h *Handler) CreateJob(c *gin.Context) {
 			Message: err.Error(),
 		})
 		return
+	}
+
+	if h.metrics != nil {
+		strategy := string(job.SchedulingStrategy)
+		if strategy == "" {
+			strategy = string(scheduler.StrategyGreenest)
+		}
+		h.metrics.JobCreated(string(job.Type), job.ScheduledRegion, strategy)
 	}
 
 	regionInfo, exists := regions.GetRegion(job.ScheduledRegion)
@@ -152,6 +167,9 @@ func (h *Handler) GetRecommendations(c *gin.Context) {
 
 	job := scheduler.NewJob("recommendation-query", scheduler.JobTypeBatch, req.Resources, req.DurationMinutes)
 	job.Constraints = req.Constraints
+	if req.SchedulingStrategy != "" {
+		job.SchedulingStrategy = scheduler.NormalizeSchedulingStrategy(req.SchedulingStrategy)
+	}
 
 	recommendation, err := h.scheduler.RecommendRegion(job)
 	if err != nil {
@@ -171,4 +189,17 @@ func (h *Handler) Health(c *gin.Context) {
 		Version:   "1.0.0",
 		Timestamp: time.Now().Format(time.RFC3339),
 	})
+}
+
+func (h *Handler) GetStats(c *gin.Context) {
+	stats, err := h.storage.GetStats()
+	if err != nil {
+		log.Printf("GetStats: %v", err)
+		c.JSON(http.StatusInternalServerError, ErrorResponse{
+			Error:   "stats_failed",
+			Message: err.Error(),
+		})
+		return
+	}
+	c.JSON(http.StatusOK, stats)
 }

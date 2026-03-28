@@ -26,6 +26,11 @@ go.work.sum
 
 # env file
 .env
+*.env
+
+# yaml
+config.yaml
+secrets.yaml
 
 # Editor/IDE
 .idea/
@@ -43,10 +48,8 @@ dist/
 bin/
 build/
 
-# Databases
+# Databases / локальные артефакты
 *.db
-*.sqlite
-*.sqlite3
 
 # Logs
 *.log

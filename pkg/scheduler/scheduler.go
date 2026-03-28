@@ -11,18 +11,20 @@ import (
 type Scheduler struct {
 	carbonClient carbon.CarbonClient
 	weights      ScoringWeights
+	advanced     *AdvancedScheduler
 }
 
 func NewScheduler(carbonClient carbon.CarbonClient) *Scheduler {
 	return &Scheduler{
 		carbonClient: carbonClient,
 		weights:      DefaultWeights,
+		advanced:     NewAdvancedScheduler(),
 	}
 }
 
 func (s *Scheduler) RecommendRegion(job *Job) (*RecommendationResponse, error) {
 	candidateRegions := s.getCandidateRegions(job)
-	
+
 	if len(candidateRegions) == 0 {
 		return nil, fmt.Errorf("no candidate regions available")
 	}
@@ -32,20 +34,36 @@ func (s *Scheduler) RecommendRegion(job *Job) (*RecommendationResponse, error) {
 		return nil, fmt.Errorf("failed to get carbon intensities: %w", err)
 	}
 
+	strategy := NormalizeSchedulingStrategy(job.SchedulingStrategy)
+	weights := StrategyWeights(strategy)
+
 	scores := make([]RegionScore, 0, len(intensities))
 	var totalCO2 float64
-	
+
+	const defaultCost = 0.15
+	const defaultLatency = 100
+
 	for _, intensity := range intensities {
-		score := CalculateScore(intensity.CarbonIntensity, s.weights)
+		cost := defaultCost
+		latency := defaultLatency
+		if d, ok := s.advanced.GetRegionData(intensity.Zone); ok {
+			cost = d.CostPerKWh
+			latency = d.LatencyMS
+		}
+
+		mfScore := CalculateAdvancedScore(intensity.CarbonIntensity, cost, latency, weights)
+		carbN, costN, latN := NormalizedRegionScores(intensity.CarbonIntensity, cost, latency)
 		estimatedCO2 := calculateJobCO2(job, intensity.CarbonIntensity)
-		
+
 		scores = append(scores, RegionScore{
 			Region:          intensity.Zone,
 			CarbonIntensity: intensity.CarbonIntensity,
-			Score:           score,
-			CarbonScore:     normalizeCarbonScore(intensity.CarbonIntensity),
+			Score:           mfScore,
+			CarbonScore:     carbN,
+			CostScore:       costN,
+			LatencyScore:    latN,
 		})
-		
+
 		totalCO2 += estimatedCO2
 	}
 
@@ -62,9 +80,12 @@ func (s *Scheduler) RecommendRegion(job *Job) (*RecommendationResponse, error) {
 
 		estimatedCO2 := calculateJobCO2(job, score.CarbonIntensity)
 		savings := avgCO2 - estimatedCO2
-		savingsPercent := (savings / avgCO2) * 100
+		savingsPercent := 0.0
+		if avgCO2 > 0 {
+			savingsPercent = (savings / avgCO2) * 100
+		}
 
-		reason := s.generateReason(score, i == 0)
+		reason := s.generateReason(score, i == 0, strategy)
 
 		recommendations = append(recommendations, Recommendation{
 			Region:             score.Region,
@@ -72,6 +93,9 @@ func (s *Scheduler) RecommendRegion(job *Job) (*RecommendationResponse, error) {
 			CarbonIntensity:    score.CarbonIntensity,
 			EstimatedCO2KG:     estimatedCO2,
 			Score:              score.Score,
+			CarbonScore:        score.CarbonScore,
+			CostScore:          score.CostScore,
+			LatencyScore:       score.LatencyScore,
 			Rank:               i + 1,
 			Reason:             reason,
 			SavingsVsAverage:   savings,
@@ -86,6 +110,8 @@ func (s *Scheduler) RecommendRegion(job *Job) (*RecommendationResponse, error) {
 	}
 
 	return &RecommendationResponse{
+		JobID:            job.ID,
+		Strategy:         strategy,
 		BestRegion:       &best,
 		Alternatives:     alternatives,
 		AverageCO2:       avgCO2,
@@ -144,21 +170,32 @@ func (s *Scheduler) getCandidateRegions(job *Job) []string {
 	return candidates
 }
 
-func (s *Scheduler) generateReason(score RegionScore, isBest bool) string {
+func (s *Scheduler) generateReason(score RegionScore, isBest bool, strategy SchedulingStrategy) string {
 	level := carbon.GetCarbonLevel(score.CarbonIntensity)
-	
+	strategyHint := ""
+	switch NormalizeSchedulingStrategy(strategy) {
+	case StrategyCheapest:
+		strategyHint = " (cost-weighted)"
+	case StrategyFastest:
+		strategyHint = " (latency-weighted)"
+	case StrategyBalanced:
+		strategyHint = " (balanced carbon/cost/latency)"
+	case StrategyGreenest:
+		strategyHint = " (carbon-first)"
+	}
+
 	if isBest {
 		switch level {
 		case carbon.LevelVeryLow:
-			return fmt.Sprintf("Excellent choice! Very low carbon intensity (%.0f gCO2/kWh)", score.CarbonIntensity)
+			return fmt.Sprintf("Excellent choice! Very low carbon intensity (%.0f gCO2/kWh)%s", score.CarbonIntensity, strategyHint)
 		case carbon.LevelLow:
-			return fmt.Sprintf("Good choice with low carbon intensity (%.0f gCO2/kWh)", score.CarbonIntensity)
+			return fmt.Sprintf("Good choice with low carbon intensity (%.0f gCO2/kWh)%s", score.CarbonIntensity, strategyHint)
 		default:
-			return fmt.Sprintf("Best available option with %.0f gCO2/kWh", score.CarbonIntensity)
+			return fmt.Sprintf("Best available option with %.0f gCO2/kWh%s", score.CarbonIntensity, strategyHint)
 		}
 	}
 
-	return fmt.Sprintf("Carbon intensity: %.0f gCO2/kWh", score.CarbonIntensity)
+	return fmt.Sprintf("Carbon intensity: %.0f gCO2/kWh%s", score.CarbonIntensity, strategyHint)
 }
 
 func calculateJobCO2(job *Job, carbonIntensity float64) float64 {

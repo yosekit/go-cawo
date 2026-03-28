@@ -3,11 +3,12 @@ package api
 import "github.com/yosekit/go-cawo/pkg/scheduler"
 
 type CreateJobRequest struct {
-	Name            string                 `json:"name" binding:"required"`
-	Type            scheduler.JobType      `json:"type" binding:"required"`
-	Resources       scheduler.Resources    `json:"resources" binding:"required"`
-	DurationMinutes int                    `json:"duration_minutes" binding:"required,min=1"`
-	Constraints     *scheduler.Constraints `json:"constraints,omitempty"`
+	Name               string                      `json:"name" binding:"required"`
+	Type               scheduler.JobType           `json:"type" binding:"required"`
+	Resources          scheduler.Resources       `json:"resources" binding:"required"`
+	DurationMinutes    int                       `json:"duration_minutes" binding:"required,min=1"`
+	Constraints        *scheduler.Constraints    `json:"constraints,omitempty"`
+	SchedulingStrategy scheduler.SchedulingStrategy `json:"scheduling_strategy,omitempty"`
 }
 
 type CreateJobResponse struct {
@@ -32,9 +33,10 @@ type ListJobsResponse struct {
 }
 
 type RecommendationRequest struct {
-	Resources        scheduler.Resources    `json:"resources" binding:"required"`
-	DurationMinutes  int                    `json:"duration_minutes" binding:"required,min=1"`
-	Constraints      *scheduler.Constraints `json:"constraints,omitempty"`
+	Resources            scheduler.Resources          `json:"resources" binding:"required"`
+	DurationMinutes      int                          `json:"duration_minutes" binding:"required,min=1"`
+	Constraints          *scheduler.Constraints       `json:"constraints,omitempty"`
+	SchedulingStrategy   scheduler.SchedulingStrategy `json:"scheduling_strategy,omitempty"`
 	ContainerImage   string                 `json:"container_image,omitempty"`
 	ContainerCommand []string               `json:"container_command,omitempty"`
 	AutoStart        bool                   `json:"auto_start,omitempty"`

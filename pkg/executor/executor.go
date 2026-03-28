@@ -371,12 +371,3 @@ func (e *Executor) Shutdown() error {
 
 	return nil
 }
-
-// calculateCO2 рассчитывает CO2 для задачи
-func (e *Executor) calculateCO2(job *scheduler.Job, carbonIntensity float64, duration time.Duration) float64 {
-	powerKW := float64(job.Resources.CPU) * 0.1
-	durationHours := duration.Hours()
-	energyKWh := powerKW * durationHours
-	co2KG := (energyKWh * carbonIntensity) / 1000.0
-	return co2KG
-}

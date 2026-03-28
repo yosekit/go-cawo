@@ -1,0 +1,319 @@
+openapi: 3.0.3
+info:
+  title: Carbon-Aware Workload Orchestrator (CAWO) API
+  version: 1.0.0
+  description: |
+    REST API для планирования задач с учётом углеродной интенсивности регионов.
+    Стратегии планирования (`scheduling_strategy`): `greenest`, `cheapest`, `fastest`, `balanced`.
+servers:
+  - url: http://localhost:8080
+    description: Локальная разработка
+tags:
+  - name: jobs
+    description: Задачи
+  - name: recommendations
+    description: Рекомендации регионов
+  - name: system
+    description: Состояние и статистика
+paths:
+  /health:
+    get:
+      tags: [system]
+      summary: Liveness
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /ready:
+    get:
+      tags: [system]
+      summary: Readiness
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /api/v1/status:
+    get:
+      tags: [system]
+      summary: Детальный статус
+      responses:
+        "200":
+          description: OK
+  /api/v1/health:
+    get:
+      tags: [system]
+      summary: Упрощённый health (JSON)
+      responses:
+        "200":
+          description: OK
+  /api/v1/stats:
+    get:
+      tags: [system]
+      summary: Статистика для дашборда и мониторинга
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stats"
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/jobs:
+    get:
+      tags: [jobs]
+      summary: Список задач
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 100 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListJobsResponse"
+    post:
+      tags: [jobs]
+      summary: Создать и запланировать задачу
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobRequest"
+      responses:
+        "201":
+          description: Создано
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateJobResponse"
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/jobs/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [jobs]
+      summary: Получить задачу
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags: [jobs]
+      summary: Удалить задачу
+      responses:
+        "200": { description: OK }
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/recommendations:
+    post:
+      tags: [recommendations]
+      summary: Рекомендация региона без создания задачи
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecommendationRequest"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationResponse"
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /metrics:
+    get:
+      tags: [system]
+      summary: Prometheus metrics
+      responses:
+        "200":
+          description: text/plain exposition format
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        message: { type: string }
+    HealthStatus:
+      type: object
+      properties:
+        status: { type: string }
+        version: { type: string }
+        uptime_seconds: { type: integer, format: int64 }
+        timestamp: { type: string }
+        components:
+          type: object
+          additionalProperties: { type: string }
+    Resources:
+      type: object
+      required: [cpu, ram_mb, disk_mb]
+      properties:
+        cpu: { type: integer }
+        ram_mb: { type: integer }
+        disk_mb: { type: integer }
+    Constraints:
+      type: object
+      properties:
+        max_carbon_intensity: { type: number, format: double }
+        preferred_regions:
+          type: array
+          items: { type: string }
+        excluded_regions:
+          type: array
+          items: { type: string }
+        max_latency_ms: { type: integer }
+    CreateJobRequest:
+      type: object
+      required: [name, type, resources, duration_minutes]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [batch, realtime] }
+        resources:
+          $ref: "#/components/schemas/Resources"
+        duration_minutes: { type: integer, minimum: 1 }
+        constraints:
+          $ref: "#/components/schemas/Constraints"
+        scheduling_strategy:
+          type: string
+          enum: [greenest, cheapest, fastest, balanced]
+          description: Multi-factor веса; по умолчанию greenest
+    CreateJobResponse:
+      type: object
+      properties:
+        job_id: { type: string }
+        recommended_region: { type: string }
+        recommended_region_name: { type: string }
+        current_carbon: { type: number }
+        average_carbon: { type: number }
+        potential_savings_kg: { type: number }
+        reason: { type: string }
+    Job:
+      type: object
+      description: Модель задачи (упрощённо)
+      properties:
+        id: { type: string }
+        name: { type: string }
+        type: { type: string }
+        status: { type: string }
+        resources:
+          $ref: "#/components/schemas/Resources"
+        duration_minutes: { type: integer }
+        scheduling_strategy: { type: string }
+        scheduled_region: { type: string }
+        carbon_intensity: { type: number }
+        saved_co2_kg: { type: number }
+        created_at: { type: string, format: date-time }
+    JobResponse:
+      type: object
+      properties:
+        job:
+          $ref: "#/components/schemas/Job"
+    ListJobsResponse:
+      type: object
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Job"
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+    RecommendationRequest:
+      type: object
+      required: [resources, duration_minutes]
+      properties:
+        resources:
+          $ref: "#/components/schemas/Resources"
+        duration_minutes: { type: integer, minimum: 1 }
+        constraints:
+          $ref: "#/components/schemas/Constraints"
+        scheduling_strategy:
+          type: string
+          enum: [greenest, cheapest, fastest, balanced]
+    Recommendation:
+      type: object
+      properties:
+        region: { type: string }
+        region_name: { type: string }
+        carbon_intensity: { type: number }
+        estimated_co2_kg: { type: number }
+        score: { type: number }
+        carbon_score: { type: number }
+        cost_score: { type: number }
+        latency_score: { type: number }
+        rank: { type: integer }
+        reason: { type: string }
+        savings_vs_average_kg: { type: number }
+        savings_vs_average_percent: { type: number }
+    RecommendationResponse:
+      type: object
+      properties:
+        job_id: { type: string }
+        strategy: { type: string }
+        best_region:
+          $ref: "#/components/schemas/Recommendation"
+        alternatives:
+          type: array
+          items:
+            $ref: "#/components/schemas/Recommendation"
+        average_co2_kg: { type: number }
+        potential_savings_kg: { type: number }
+        timestamp: { type: string }
+    Stats:
+      type: object
+      properties:
+        total_jobs: { type: integer, format: int64 }
+        active_jobs: { type: integer, format: int64 }
+        completed_jobs: { type: integer, format: int64 }
+        failed_jobs: { type: integer, format: int64 }
+        total_co2_saved_kg: { type: number }
+        avg_carbon_intensity: { type: number }
+        jobs_by_region:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        carbon_by_region:
+          type: object
+          additionalProperties: { type: number }

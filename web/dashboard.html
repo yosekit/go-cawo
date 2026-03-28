@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CAWO Dashboard</title>
+  <link rel="stylesheet" href="/web/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body>
+  <header class="header">
+    <h1>Carbon-Aware Workload Orchestrator</h1>
+    <p class="sub">Данные с <code>/api/v1/stats</code> · обновление каждые 5 с</p>
+  </header>
+
+  <section class="stats" id="stats">
+    <div class="stat-box">
+      <h3>Всего задач</h3>
+      <span id="total-jobs">—</span>
+    </div>
+    <div class="stat-box">
+      <h3>CO₂ сэкономлено</h3>
+      <span id="co2-saved">—</span>
+    </div>
+    <div class="stat-box">
+      <h3>Активные</h3>
+      <span id="active-jobs">—</span>
+    </div>
+    <div class="stat-box">
+      <h3>Средняя интенсивность</h3>
+      <span id="avg-carbon">—</span>
+    </div>
+  </section>
+
+  <div class="charts">
+    <div class="chart-card">
+      <h2>Задачи по регионам</h2>
+      <canvas id="jobs-chart" aria-label="Jobs by region"></canvas>
+    </div>
+    <div class="chart-card">
+      <h2>Средняя углеродная интенсивность по регионам (gCO₂/kWh)</h2>
+      <canvas id="carbon-chart" aria-label="Carbon by region"></canvas>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <a href="/swagger/">Swagger UI</a>
+    ·
+    <a href="/api/v1/docs">OpenAPI (YAML)</a>
+  </footer>
+
+  <script>
+    const jobsChartCtx = document.getElementById('jobs-chart');
+    const carbonChartCtx = document.getElementById('carbon-chart');
+    let jobsChart;
+    let carbonChart;
+
+    function fmtNum(n) {
+      if (n === null || n === undefined || Number.isNaN(n)) return '—';
+      return Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch('/api/v1/stats');
+        if (!res.ok) throw new Error(res.statusText);
+        const data = await res.json();
+
+        document.getElementById('total-jobs').textContent = fmtNum(data.total_jobs);
+        document.getElementById('active-jobs').textContent = fmtNum(data.active_jobs);
+        document.getElementById('co2-saved').textContent = fmtNum(data.total_co2_saved_kg) + ' kg';
+        document.getElementById('avg-carbon').textContent = fmtNum(data.avg_carbon_intensity) + ' g/kWh';
+
+        const regions = Object.keys(data.jobs_by_region || {}).sort();
+        const jobCounts = regions.map((r) => data.jobs_by_region[r]);
+        const carbons = regions.map((r) => (data.carbon_by_region && data.carbon_by_region[r]) || 0);
+
+        const common = {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        };
+
+        if (!jobsChart) {
+          jobsChart = new Chart(jobsChartCtx, {
+            type: 'bar',
+            data: { labels: regions, datasets: [{ label: 'Jobs', data: jobCounts, backgroundColor: 'rgba(46, 125, 50, 0.65)' }] },
+            options: { ...common, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+          });
+        } else {
+          jobsChart.data.labels = regions;
+          jobsChart.data.datasets[0].data = jobCounts;
+          jobsChart.update();
+        }
+
+        if (!carbonChart) {
+          carbonChart = new Chart(carbonChartCtx, {
+            type: 'line',
+            data: { labels: regions, datasets: [{ label: 'gCO₂/kWh', data: carbons, borderColor: 'rgba(25, 118, 210, 0.9)', tension: 0.25, fill: false }] },
+            options: { ...common, scales: { y: { beginAtZero: true } } }
+          });
+        } else {
+          carbonChart.data.labels = regions;
+          carbonChart.data.datasets[0].data = carbons;
+          carbonChart.update();
+        }
+      } catch (e) {
+        document.getElementById('total-jobs').textContent = 'ошибка';
+        console.error(e);
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>
