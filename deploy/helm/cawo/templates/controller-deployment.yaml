@@ -1,0 +1,53 @@
+{{- if .Values.controller.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cawo.controllerName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cawo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: controller
+spec:
+  replicas: {{ .Values.controller.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "cawo.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "cawo.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: controller
+    spec:
+      {{- with .Values.controller.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "cawo.serviceAccountName" . }}
+      containers:
+        - name: controller
+          image: "{{ .Values.controller.image.repository }}:{{ .Values.controller.image.tag }}"
+          imagePullPolicy: {{ .Values.controller.image.pullPolicy }}
+          args:
+            - {{ printf "-namespace=%s" (include "cawo.watchNamespace" .) | quote }}
+            - {{ printf "-workers=%d" (.Values.controller.workers | int) | quote }}
+            {{- if .Values.carbon.mock }}
+            - "-mock=true"
+            {{- end }}
+          {{- with .Values.controller.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.controller.resources | nindent 12 }}
+          {{- if and (not .Values.carbon.mock) .Values.carbon.apiKeySecret }}
+          env:
+            - name: ELECTRICITY_MAPS_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.carbon.apiKeySecret | quote }}
+                  key: {{ .Values.carbon.apiKeySecretKey | quote }}
+          {{- end }}
+{{- end }}

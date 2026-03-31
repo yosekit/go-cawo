@@ -1,4 +1,4 @@
-.PHONY: build build-server run run-server run-executor test clean install deps prepare-data build-example
+.PHONY: build build-server build-controller run run-server run-executor test clean install deps prepare-data build-example helm-template sync-chart-sql db-up db-down db-reset
 
 build:
 	go build -o bin/cawo ./cmd/cawo
@@ -6,7 +6,21 @@ build:
 build-server:
 	go build -o bin/cawo-server ./cmd/cawo-server
 
-build-all: build build-server
+build-controller:
+	go build -o bin/cawo-controller ./cmd/cawo-controller
+
+build-all: build build-server build-controller
+
+# Копировать SQL схему в чарт (после изменения migrations/003_postgres_schema.sql)
+sync-chart-sql:
+	cp migrations/003_postgres_schema.sql deploy/helm/cawo/files/003_postgres_schema.sql
+
+# Проверка манифестов Helm без кластера (нужен helm)
+helm-template:
+	@command -v helm >/dev/null 2>&1 || { echo "helm не установлен"; exit 1; }
+	helm template cawo ./deploy/helm/cawo -n cawo --debug > /dev/null
+	helm template cawo ./deploy/helm/cawo -n cawo --set postgres.enabled=true --set server.enabled=true --debug > /dev/null
+	@echo "helm template OK (default + postgres+server)"
 
 build-example:
 	go build -o bin/executor-example ./examples/executor_test.go
@@ -62,6 +76,17 @@ fmt:
 lint:
 	golangci-lint run
 
+db-up:
+	docker compose up -d postgres
+	@echo "PostgreSQL в Docker. С хоста: localhost + CAWO_DB_PORT из .env (по умолчанию в compose — 5432). Проверка: docker compose ps"
+
+db-down:
+	docker compose stop postgres
+
+db-reset:
+	@echo "Удаляю том с данными БД — следующий db-up создаст чистую БД и заново накатит схему."
+	docker compose down -v
+
 docker-check:
 	@if ! command -v docker >/dev/null 2>&1; then \
 		echo "❌ Docker is not installed"; \
@@ -103,6 +128,8 @@ help:
 	@echo "  test-executor        - Запуск интеграционного теста executor"
 	@echo ""
 	@echo "Утилиты:"
+	@echo "  helm-template        - Проверка рендера Helm-чарта (нужен helm)"
+	@echo "  sync-chart-sql       - migrations/003 -> deploy/helm/cawo/files/ (для чарта)"
 	@echo "  clean                - Удаление артефактов сборки"
 	@echo "  clean-docker         - Очистка Docker контейнеров и сетей CAWO"
 	@echo "  install              - Установка в GOPATH"
@@ -111,6 +138,9 @@ help:
 	@echo "  lint                 - Запуск линтера"
 	@echo ""
 	@echo "Docker:"
+	@echo "  db-up                - PostgreSQL в Docker (compose), схема при первом запуске"
+	@echo "  db-down              - Остановить контейнер БД"
+	@echo "  db-reset             - compose down -v (сброс данных + схемы при следующем db-up)"
 	@echo "  docker-check         - Проверка установки Docker"
 	@echo "  setup-docker         - Настройка прав Docker"
 	@echo ""

@@ -1,0 +1,28 @@
+# Пример запуска контроллера в кластере (образ собери и подставь свой).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cawo-controller
+  namespace: cawo
+  labels:
+    app: cawo-controller
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cawo-controller
+  template:
+    metadata:
+      labels:
+        app: cawo-controller
+    spec:
+      serviceAccountName: cawo-controller
+      containers:
+        - name: controller
+          # Соберите локально: docker build -t cawo-controller:fixcpu -f deploy/docker/cawo-controller.Dockerfile .
+          image: cawo-controller:fixcpu
+          imagePullPolicy: IfNotPresent
+          args:
+            - -namespace=cawo
+            - -mock=true
+            - -workers=2

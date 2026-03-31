@@ -1,0 +1,25 @@
+# Локальный PostgreSQL для CAWO. Подхватывает CAWO_DB_* из .env при `docker compose up`.
+# Схема накатывается один раз при первом старте пустого тома (см. migrations/003_postgres_schema.sql).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cawo-postgres
+    environment:
+      POSTGRES_USER: ${CAWO_DB_USER:-cawo}
+      POSTGRES_PASSWORD: ${CAWO_DB_PASSWORD:-cawo}
+      POSTGRES_DB: ${CAWO_DB_NAME:-cawo}
+    ports:
+      - "${CAWO_DB_PORT:-5432}:5432"
+    volumes:
+      - cawo_pgdata:/var/lib/postgresql/data
+      - ./migrations/003_postgres_schema.sql:/docker-entrypoint-initdb.d/010_cawo_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  cawo_pgdata:

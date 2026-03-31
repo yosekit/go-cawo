@@ -1,0 +1,76 @@
+# Namespace задаётся при установке: helm install -n cawo --create-namespace
+
+controller:
+  enabled: true
+  # Для контроллера без leader election держите 1; иначе возможны гонки при создании Pod.
+  replicaCount: 1
+  image:
+    repository: cawo-controller
+    tag: latest
+    pullPolicy: IfNotPresent
+  workers: 2
+  resources:
+    limits:
+      cpu: 200m
+      memory: 256Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+  # Пусто = слушать тот же namespace, что и релиз (.Release.Namespace)
+  watchNamespace: ""
+  podSecurityContext: {}
+  securityContext: {}
+
+carbon:
+  # true — без Electricity Maps API в кластере
+  mock: true
+  # Имя Secret с ключом api-key (используется при mock: false)
+  apiKeySecret: ""
+  apiKeySecretKey: api-key
+
+serviceAccount:
+  create: true
+  name: ""
+
+rbac:
+  create: true
+
+nameOverride: ""
+fullnameOverride: ""
+
+postgres:
+  enabled: false
+  image: postgres:16-alpine
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  user: cawo
+  database: cawo
+  password: cawo-dev-password
+  persistence:
+    enabled: false
+    size: 2Gi
+    storageClass: ""
+
+server:
+  enabled: false
+  replicaCount: 1
+  image:
+    repository: cawo-server
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8080
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  enableExecutor: false

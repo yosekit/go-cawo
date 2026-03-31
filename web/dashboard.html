@@ -8,46 +8,240 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 </head>
 <body>
-  <header class="header">
-    <h1>Carbon-Aware Workload Orchestrator</h1>
-    <p class="sub">Данные с <code>/api/v1/stats</code> · обновление каждые 5 с</p>
-  </header>
+  <div class="dash-shell">
+  <div class="dash-layout">
+    <aside class="dash-aside" aria-label="Навигация">
+      <div class="brand">
+        <p class="brand-title">CAWO</p>
+        <p class="brand-tag">Carbon-aware orchestration</p>
+      </div>
+      <div class="nav-group">Работа с нагрузкой</div>
+      <nav class="nav-dash">
+        <a href="#overview">Обзор</a>
+        <a href="#api-jobs">Задачи в БД</a>
+        <a href="#recommend">Подбор региона</a>
+      </nav>
+      <div class="nav-group">Наблюдение и кластер</div>
+      <nav class="nav-dash" aria-label="Инфраструктура">
+        <a href="#metrics">Метрики API</a>
+        <a href="#k8s-wrap">Kubernetes</a>
+      </nav>
+      <div class="aside-foot">
+        <a href="/swagger/">Swagger</a>
+        <a href="/api/v1/docs">OpenAPI</a>
+      </div>
+    </aside>
 
-  <section class="stats" id="stats">
-    <div class="stat-box">
-      <h3>Всего задач</h3>
-      <span id="total-jobs">—</span>
-    </div>
-    <div class="stat-box">
-      <h3>CO₂ сэкономлено</h3>
-      <span id="co2-saved">—</span>
-    </div>
-    <div class="stat-box">
-      <h3>Активные</h3>
-      <span id="active-jobs">—</span>
-    </div>
-    <div class="stat-box">
-      <h3>Средняя интенсивность</h3>
-      <span id="avg-carbon">—</span>
-    </div>
-  </section>
+    <main class="dash-main" id="main">
+      <header class="page-head">
+        <h1>Панель CAWO</h1>
+        <p class="page-lead">Статистика из базы, планирование по углеродной интенсивности и, при включённой интеграции, управление CAWOJob в Kubernetes.</p>
+      </header>
 
-  <div class="charts">
-    <div class="chart-card">
-      <h2>Задачи по регионам</h2>
-      <canvas id="jobs-chart" aria-label="Jobs by region"></canvas>
-    </div>
-    <div class="chart-card">
-      <h2>Средняя углеродная интенсивность по регионам (gCO₂/kWh)</h2>
-      <canvas id="carbon-chart" aria-label="Carbon by region"></canvas>
-    </div>
+      <section class="section-block" id="overview">
+        <div class="section-head">
+          <h2 class="section-title">Обзор</h2>
+          <p class="section-purpose">Ключевые показатели и распределение по регионам.</p>
+        </div>
+        <div class="stats">
+          <div class="stat-box">
+            <h3>Всего задач</h3>
+            <span id="total-jobs">—</span>
+          </div>
+          <div class="stat-box">
+            <h3>CO₂ сэкономлено</h3>
+            <span id="co2-saved">—</span>
+          </div>
+          <div class="stat-box">
+            <h3>Активные</h3>
+            <span id="active-jobs">—</span>
+          </div>
+          <div class="stat-box">
+            <h3>Средняя интенсивность</h3>
+            <span id="avg-carbon">—</span>
+          </div>
+        </div>
+
+        <div class="charts" id="charts">
+          <div class="chart-card">
+            <h2>Задачи по регионам</h2>
+            <canvas id="jobs-chart" aria-label="Jobs by region"></canvas>
+          </div>
+          <div class="chart-card">
+            <h2>Углеродная интенсивность, gCO₂/kWh</h2>
+            <canvas id="carbon-chart" aria-label="Carbon by region"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-block k8s-wrap" id="api-jobs">
+        <div class="section-head">
+          <h2 class="section-title">Задачи в базе</h2>
+          <p class="section-purpose">Создание и учёт через REST; исполнение в Docker возможно при запуске сервера с <code>--executor</code>.</p>
+        </div>
+        <div class="card-panel">
+          <h3 class="panel-title">Новая задача</h3>
+          <form id="api-create-job-form" class="form-grid">
+            <label>name <input name="name" class="input" required value="Web demo job" /></label>
+            <label>type
+              <select name="type" class="input"><option value="batch">batch</option><option value="realtime">realtime</option></select>
+            </label>
+            <label>CPU <input name="cpu" type="number" min="1" class="input" value="1" /></label>
+            <label>RAM MB <input name="ram_mb" type="number" min="1" class="input" value="512" /></label>
+            <label>disk MB <input name="disk_mb" type="number" min="0" class="input" value="1024" /></label>
+            <label>duration (min) <input name="duration_minutes" type="number" min="1" class="input" value="10" /></label>
+            <label class="span-2">preferred_regions (через запятую) <input name="preferred_regions" class="input" placeholder="DE, NO" /></label>
+            <div class="span-2">
+              <button type="submit" class="btn primary">Создать</button>
+              <span class="form-msg" id="api-job-msg"></span>
+            </div>
+          </form>
+        </div>
+        <div class="card-panel">
+          <h3 class="panel-title">Очередь: <span class="badge" id="api-jobs-count">0</span>
+            <button type="button" class="btn btn-sm" id="api-jobs-refresh">Обновить</button>
+          </h3>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr><th>ID / имя</th><th>Статус</th><th>Регион</th><th>CO₂</th><th>Образ</th><th></th></tr>
+              </thead>
+              <tbody id="api-jobs-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-block k8s-wrap" id="recommend">
+        <div class="section-head">
+          <h2 class="section-title">Подбор региона</h2>
+          <p class="section-purpose">Запрос рекомендации без записи в БД. Режим <code>--mock</code> даёт тестовые интенсивности.</p>
+        </div>
+        <div class="card-panel">
+          <form id="recommend-form" class="form-grid">
+            <label>CPU <input name="cpu" type="number" min="1" class="input" value="2" /></label>
+            <label>RAM MB <input name="ram_mb" type="number" min="1" class="input" value="4096" /></label>
+            <label>disk MB <input name="disk_mb" type="number" min="0" class="input" value="1024" /></label>
+            <label>duration (min) <input name="duration_minutes" type="number" min="1" class="input" value="120" /></label>
+            <label class="span-2">кандидатные регионы <input name="preferred_regions" class="input" placeholder="DE, FR, NO" /></label>
+            <label>strategy
+              <select name="scheduling_strategy" class="input">
+                <option value="">greenest (по умолчанию)</option>
+                <option value="balanced">balanced</option>
+                <option value="cheapest">cheapest</option>
+                <option value="fastest">fastest</option>
+              </select>
+            </label>
+            <div class="span-2">
+              <button type="submit" class="btn primary">Запросить рекомендации</button>
+              <span class="form-msg" id="recommend-msg"></span>
+            </div>
+          </form>
+        </div>
+        <div class="card-panel" id="recommend-result-wrap" hidden>
+          <h3 class="panel-title">Лучший регион</h3>
+          <pre class="log-pre" id="recommend-best"></pre>
+          <h3 class="panel-title">Альтернативы</h3>
+          <div class="table-scroll">
+            <table class="data-table" id="recommend-alt-table">
+              <thead>
+                <tr><th>#</th><th>Регион</th><th>gCO₂/kWh</th><th>Est. CO₂ kg</th><th>Причина</th></tr>
+              </thead>
+              <tbody id="recommend-alt-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-block k8s-wrap" id="metrics">
+        <div class="section-head">
+          <h2 class="section-title">Метрики</h2>
+          <p class="section-purpose">Срез счётчиков (<a href="/metrics" target="_blank" rel="noopener">полный экспорт</a>).</p>
+        </div>
+        <div class="card-panel">
+          <button type="button" class="btn" id="metrics-refresh">Загрузить</button>
+          <span class="form-msg" id="metrics-msg"></span>
+          <pre class="log-pre" id="metrics-pre"></pre>
+        </div>
+      </section>
+
+      <section class="section-block k8s-wrap" id="k8s-wrap">
+        <div class="k8s-header">
+          <h2 class="section-title">Kubernetes</h2>
+          <p class="k8s-sub" id="k8s-meta-line">Проверка API…</p>
+        </div>
+
+        <div class="k8s-disabled card-panel" id="k8s-disabled">
+          <p>Включите <code>--k8s</code> или <code>CAWO_K8S_ENABLED=true</code>; при необходимости задайте <code>CAWO_K8S_NAMESPACE</code>, <code>CAWO_KUBECONFIG</code>.</p>
+        </div>
+
+        <div class="k8s-active" id="k8s-active" hidden>
+          <div class="card-panel k8s-toolbar">
+            <label class="inline-label">namespace <input type="text" id="k8s-ns" class="input-sm" value="cawo" /></label>
+            <button type="button" class="btn" id="k8s-refresh">Обновить</button>
+            <span class="k8s-conn" id="k8s-conn"></span>
+          </div>
+
+          <div class="card-panel">
+            <h3 class="panel-title">Создать CAWOJob</h3>
+            <form id="k8s-create-form" class="form-grid">
+              <label>metadata name <input name="meta_name" required class="input" placeholder="my-job-1" pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" title="DNS-имя" /></label>
+              <label>spec name <input name="spec_name" required class="input" placeholder="Training" /></label>
+              <label>type
+                <select name="type" class="input">
+                  <option value="batch">batch</option>
+                  <option value="realtime">realtime</option>
+                </select>
+              </label>
+              <label>container image <input name="image" required class="input" value="busybox:1.36" /></label>
+              <label>CPU (cores) <input name="cpu" type="number" min="1" value="1" class="input" /></label>
+              <label>RAM (Mi) <input name="ram" type="number" min="1" value="512" class="input" /></label>
+              <label>duration (min) <input name="duration" type="number" min="1" value="5" class="input" /></label>
+              <label class="span-2">preferred regions (через запятую) <input name="regions" class="input" placeholder="DE, FR" /></label>
+              <label class="span-2">command (optional, JSON array) <input name="command" class="input font-mono" placeholder='["sh","-c","echo hi && sleep 30"]' /></label>
+              <div class="span-2">
+                <button type="submit" class="btn primary">Создать в кластере</button>
+                <span class="form-msg" id="k8s-form-msg"></span>
+              </div>
+            </form>
+          </div>
+
+          <div class="grid-two">
+            <div class="card-panel">
+              <h3 class="panel-title">CAWOJob <span class="badge" id="cawojobs-count">0</span></h3>
+              <div class="table-scroll">
+                <table class="data-table" id="cawojobs-table">
+                  <thead>
+                    <tr><th>Имя</th><th>Фаза</th><th>Регион</th><th>Pod</th><th>Образ</th><th></th></tr>
+                  </thead>
+                  <tbody id="cawojobs-body"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card-panel">
+              <h3 class="panel-title">Pod (app=cawo) <span class="badge" id="pods-count">0</span></h3>
+              <div class="table-scroll">
+                <table class="data-table" id="pods-table">
+                  <thead>
+                    <tr><th>Pod</th><th>Фаза</th><th>Регион</th><th>IP</th><th>Образ</th><th></th></tr>
+                  </thead>
+                  <tbody id="pods-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-panel log-panel">
+            <h3 class="panel-title">Логи</h3>
+            <p class="sub log-hint" id="log-hint">Выберите Pod → Логи</p>
+            <pre class="log-pre" id="k8s-log-pre" aria-live="polite"></pre>
+          </div>
+        </div>
+      </section>
+
+    </main>
   </div>
-
-  <footer class="footer">
-    <a href="/swagger/">Swagger UI</a>
-    ·
-    <a href="/api/v1/docs">OpenAPI (YAML)</a>
-  </footer>
+  </div>
 
   <script>
     const jobsChartCtx = document.getElementById('jobs-chart');
@@ -75,17 +269,23 @@
         const jobCounts = regions.map((r) => data.jobs_by_region[r]);
         const carbons = regions.map((r) => (data.carbon_by_region && data.carbon_by_region[r]) || 0);
 
+        const axisStyle = { color: '#5a6a7d', font: { size: 11 } };
+        const gridColor = 'rgba(20, 32, 51, 0.08)';
         const common = {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } }
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: axisStyle, grid: { color: gridColor } },
+            y: { ticks: axisStyle, grid: { color: gridColor } }
+          }
         };
 
         if (!jobsChart) {
           jobsChart = new Chart(jobsChartCtx, {
             type: 'bar',
-            data: { labels: regions, datasets: [{ label: 'Jobs', data: jobCounts, backgroundColor: 'rgba(46, 125, 50, 0.65)' }] },
-            options: { ...common, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+            data: { labels: regions, datasets: [{ label: 'Jobs', data: jobCounts, backgroundColor: 'rgba(15, 118, 110, 0.72)', borderRadius: 4 }] },
+            options: { ...common, scales: { ...common.scales, y: { ...common.scales.y, beginAtZero: true, ticks: { ...axisStyle, precision: 0 } } } }
           });
         } else {
           jobsChart.data.labels = regions;
@@ -96,8 +296,18 @@
         if (!carbonChart) {
           carbonChart = new Chart(carbonChartCtx, {
             type: 'line',
-            data: { labels: regions, datasets: [{ label: 'gCO₂/kWh', data: carbons, borderColor: 'rgba(25, 118, 210, 0.9)', tension: 0.25, fill: false }] },
-            options: { ...common, scales: { y: { beginAtZero: true } } }
+            data: {
+              labels: regions,
+              datasets: [{
+                label: 'gCO₂/kWh',
+                data: carbons,
+                borderColor: 'rgb(29, 78, 216)',
+                backgroundColor: 'rgba(29, 78, 216, 0.12)',
+                tension: 0.25,
+                fill: true
+              }]
+            },
+            options: { ...common, scales: { ...common.scales, y: { ...common.scales.y, beginAtZero: true } } }
           });
         } else {
           carbonChart.data.labels = regions;
@@ -112,6 +322,313 @@
 
     refresh();
     setInterval(refresh, 5000);
+
+    const k8sDisabled = document.getElementById('k8s-disabled');
+    const k8sActive = document.getElementById('k8s-active');
+    const k8sMetaLine = document.getElementById('k8s-meta-line');
+    const k8sConn = document.getElementById('k8s-conn');
+    const k8sNsInput = document.getElementById('k8s-ns');
+    const cawojobsBody = document.getElementById('cawojobs-body');
+    const podsBody = document.getElementById('pods-body');
+    const k8sLogPre = document.getElementById('k8s-log-pre');
+    const logHint = document.getElementById('log-hint');
+    const k8sFormMsg = document.getElementById('k8s-form-msg');
+
+    function k8sNs() {
+      const q = (k8sNsInput && k8sNsInput.value || '').trim();
+      return q || 'cawo';
+    }
+
+    function phaseClass(ph) {
+      const p = (ph || '').toLowerCase();
+      if (p === 'running' || p === 'scheduled') return 'phase-run';
+      if (p === 'succeeded' || p === 'completed') return 'phase-ok';
+      if (p === 'failed') return 'phase-bad';
+      if (p === 'pending') return 'phase-wait';
+      return '';
+    }
+
+    async function k8sMeta() {
+      const res = await fetch('/api/v1/k8s/meta');
+      return res.json();
+    }
+
+    async function refreshK8s() {
+      let meta;
+      try {
+        meta = await k8sMeta();
+      } catch (e) {
+        k8sMetaLine.textContent = 'Не удалось запросить /api/v1/k8s/meta';
+        return;
+      }
+      if (!meta.enabled) {
+        k8sDisabled.hidden = false;
+        k8sActive.hidden = true;
+        k8sMetaLine.textContent = 'K8s UI выключен на сервере.';
+        return;
+      }
+      k8sDisabled.hidden = true;
+      k8sActive.hidden = false;
+      const ver = meta.cluster_version ? (' · API кластера: ' + meta.cluster_version) : '';
+      k8sMetaLine.textContent = 'namespace: ' + (meta.namespace || '—') + ver + ' · REST /api/v1/k8s/*';
+      if (meta.namespace && k8sNsInput && !k8sNsInput.dataset.touched) {
+        k8sNsInput.value = meta.namespace;
+      }
+      const subBtn = document.querySelector('#k8s-create-form button[type="submit"]');
+      if (meta.connected) {
+        k8sConn.textContent = 'подключено к API';
+        k8sConn.className = 'k8s-conn ok';
+        if (subBtn) subBtn.disabled = false;
+      } else {
+        k8sConn.textContent = 'нет связи: ' + (meta.error || '');
+        k8sConn.className = 'k8s-conn err';
+        if (subBtn) subBtn.disabled = true;
+      }
+      if (!meta.connected) {
+        cawojobsBody.innerHTML = '';
+        podsBody.innerHTML = '';
+        return;
+      }
+      const ns = encodeURIComponent(k8sNs());
+      try {
+        const [cj, pods] = await Promise.all([
+          fetch('/api/v1/k8s/cawojobs?namespace=' + ns).then((r) => r.json()),
+          fetch('/api/v1/k8s/pods?namespace=' + ns).then((r) => r.json()),
+        ]);
+        const cjItems = cj.items || [];
+        document.getElementById('cawojobs-count').textContent = String(cjItems.length);
+        cawojobsBody.innerHTML = cjItems.map((j) => {
+          const del = '<button type="button" class="btn btn-sm danger" data-del-cj="' + j.name + '">Удалить</button>';
+          const logs = '<button type="button" class="btn btn-sm" data-logs-pod="' + j.pod_name + '">Логи Pod</button>';
+          return '<tr><td><strong>' + j.name + '</strong><div class="cell-sub">' + (j.spec_name || '') + '</div></td>'
+            + '<td><span class="badge phase ' + phaseClass(j.phase) + '">' + (j.phase || '—') + '</span></td>'
+            + '<td>' + (j.scheduled_region || '—') + '</td>'
+            + '<td class="mono">' + (j.pod_name || '—') + '</td>'
+            + '<td class="cell-clip" title="' + (j.container_image || '') + '">' + (j.container_image || '') + '</td>'
+            + '<td class="actions">' + logs + ' ' + del + '</td></tr>';
+        }).join('');
+
+        const podItems = pods.items || [];
+        document.getElementById('pods-count').textContent = String(podItems.length);
+        podsBody.innerHTML = podItems.map((p) => {
+          const logs = '<button type="button" class="btn btn-sm" data-logs-pod="' + p.name + '">Логи</button>';
+          const im = (p.container_image || '').replace(/"/g, '&quot;');
+          return '<tr><td class="mono">' + p.name + '</td>'
+            + '<td><span class="badge phase ' + phaseClass(p.phase) + '">' + (p.phase || '—') + '</span></td>'
+            + '<td>' + (p.region || '—') + '</td>'
+            + '<td>' + (p.pod_ip || '—') + '</td>'
+            + '<td class="cell-clip" title="' + im + '">' + (p.container_image || '—') + '</td>'
+            + '<td>' + logs + '</td></tr>';
+        }).join('');
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    document.getElementById('k8s-refresh').addEventListener('click', refreshK8s);
+    k8sNsInput.addEventListener('input', () => { k8sNsInput.dataset.touched = '1'; });
+
+    document.body.addEventListener('click', async (ev) => {
+      const t = ev.target;
+      if (t.matches('[data-del-api-job]')) {
+        const id = t.getAttribute('data-del-api-job');
+        if (!id || !confirm('Удалить задачу из БД?')) return;
+        const res = await fetch('/api/v1/jobs/' + encodeURIComponent(id), { method: 'DELETE' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) alert(data.message || data.error || res.statusText);
+        refreshApiJobs();
+      }
+      if (t.matches('[data-logs-pod]')) {
+        const pod = t.getAttribute('data-logs-pod');
+        if (!pod) return;
+        logHint.textContent = 'Pod: ' + pod + ' (tail 500)';
+        k8sLogPre.textContent = 'Загрузка…';
+        try {
+          const ns = encodeURIComponent(k8sNs());
+          const res = await fetch('/api/v1/k8s/pods/' + encodeURIComponent(pod) + '/logs?namespace=' + ns + '&tail=500');
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.message || data.error || res.statusText);
+          k8sLogPre.textContent = data.log || '(пусто)';
+        } catch (e) {
+          k8sLogPre.textContent = 'Ошибка: ' + e.message;
+        }
+      }
+      if (t.matches('[data-del-cj]')) {
+        const name = t.getAttribute('data-del-cj');
+        if (!name || !confirm('Удалить CAWOJob «' + name + '»?')) return;
+        const ns = encodeURIComponent(k8sNs());
+        const res = await fetch('/api/v1/k8s/cawojobs/' + encodeURIComponent(name) + '?namespace=' + ns, { method: 'DELETE' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) alert(data.message || data.error || res.statusText);
+        refreshK8s();
+      }
+    });
+
+    document.getElementById('k8s-create-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      k8sFormMsg.textContent = '';
+      const fd = new FormData(ev.target);
+      let cmd = null;
+      const cmdRaw = (fd.get('command') || '').trim();
+      if (cmdRaw) {
+        try { cmd = JSON.parse(cmdRaw); } catch (e) {
+          k8sFormMsg.textContent = 'command: невалидный JSON';
+          return;
+        }
+      }
+      const regions = (fd.get('regions') || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const body = {
+        metadata_name: fd.get('meta_name'),
+        spec: {
+          name: fd.get('spec_name'),
+          type: fd.get('type'),
+          containerImage: fd.get('image'),
+          durationMinutes: parseInt(fd.get('duration'), 10),
+          resources: {
+            cpu: parseInt(fd.get('cpu'), 10),
+            ramMB: parseInt(fd.get('ram'), 10),
+          },
+          constraints: regions.length ? { preferredRegions: regions } : undefined,
+          command: cmd || undefined,
+        },
+      };
+      try {
+        const ns = encodeURIComponent(k8sNs());
+        const res = await fetch('/api/v1/k8s/cawojobs?namespace=' + ns, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || data.error);
+        k8sFormMsg.textContent = 'Создано: ' + data.name;
+        ev.target.reset();
+        refreshK8s();
+      } catch (e) {
+        k8sFormMsg.textContent = e.message;
+      }
+    });
+
+    refreshK8s();
+    setInterval(refreshK8s, 4000);
+
+    async function refreshApiJobs() {
+      const tbody = document.getElementById('api-jobs-body');
+      const msg = document.getElementById('api-job-msg');
+      try {
+        const res = await fetch('/api/v1/jobs?limit=50&offset=0');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || data.error);
+        const jobs = data.jobs || [];
+        document.getElementById('api-jobs-count').textContent = String(jobs.length);
+        tbody.innerHTML = jobs.map((j) => {
+          const del = '<button type="button" class="btn btn-sm danger" data-del-api-job="' + j.id + '">Удалить</button>';
+          const img = (j.container_image || '').replace(/</g, '');
+          return '<tr><td><span class="mono">' + (j.id || '').slice(0, 8) + '…</span><div class="cell-sub">' + (j.name || '') + '</div></td>'
+            + '<td><span class="badge phase">' + (j.status || '') + '</span></td>'
+            + '<td>' + (j.scheduled_region || '—') + '</td>'
+            + '<td>' + fmtNum(j.carbon_intensity) + '</td>'
+            + '<td class="cell-clip" title="' + img + '">' + (img || '—') + '</td>'
+            + '<td>' + del + '</td></tr>';
+        }).join('');
+      } catch (e) {
+        msg.textContent = e.message;
+        tbody.innerHTML = '';
+      }
+    }
+
+    document.getElementById('api-jobs-refresh').addEventListener('click', refreshApiJobs);
+    document.getElementById('api-create-job-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const msg = document.getElementById('api-job-msg');
+      msg.textContent = '';
+      const fd = new FormData(ev.target);
+      const pr = (fd.get('preferred_regions') || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const body = {
+        name: fd.get('name'),
+        type: fd.get('type'),
+        resources: {
+          cpu: parseInt(fd.get('cpu'), 10),
+          ram_mb: parseInt(fd.get('ram_mb'), 10),
+          disk_mb: parseInt(fd.get('disk_mb'), 10) || 0,
+        },
+        duration_minutes: parseInt(fd.get('duration_minutes'), 10),
+        constraints: pr.length ? { preferred_regions: pr } : undefined,
+      };
+      try {
+        const res = await fetch('/api/v1/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || data.error);
+        msg.textContent = 'Создано, job_id: ' + data.job_id + ' → ' + data.recommended_region;
+        refreshApiJobs();
+        refresh();
+      } catch (e) {
+        msg.textContent = e.message;
+      }
+    });
+
+    document.getElementById('recommend-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const msg = document.getElementById('recommend-msg');
+      msg.textContent = '';
+      const fd = new FormData(ev.target);
+      const pr = (fd.get('preferred_regions') || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const strat = (fd.get('scheduling_strategy') || '').trim();
+      const body = {
+        resources: {
+          cpu: parseInt(fd.get('cpu'), 10),
+          ram_mb: parseInt(fd.get('ram_mb'), 10),
+          disk_mb: parseInt(fd.get('disk_mb'), 10) || 0,
+        },
+        duration_minutes: parseInt(fd.get('duration_minutes'), 10),
+        constraints: pr.length ? { preferred_regions: pr } : undefined,
+      };
+      if (strat) body.scheduling_strategy = strat;
+      try {
+        const res = await fetch('/api/v1/recommendations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || data.error);
+        document.getElementById('recommend-result-wrap').hidden = false;
+        const best = data.best_region;
+        document.getElementById('recommend-best').textContent = best
+          ? JSON.stringify(best, null, 2)
+          : '(нет)';
+        const alts = data.alternatives || [];
+        document.getElementById('recommend-alt-body').innerHTML = alts.map((a) =>
+          '<tr><td>' + a.rank + '</td><td>' + a.region + '</td><td>' + fmtNum(a.carbon_intensity) + '</td>'
+          + '<td>' + fmtNum(a.estimated_co2_kg) + '</td><td>' + (a.reason || '').replace(/</g, '') + '</td></tr>'
+        ).join('');
+      } catch (e) {
+        msg.textContent = e.message;
+      }
+    });
+
+    document.getElementById('metrics-refresh').addEventListener('click', async () => {
+      const pre = document.getElementById('metrics-pre');
+      const msg = document.getElementById('metrics-msg');
+      msg.textContent = '';
+      pre.textContent = '…';
+      try {
+        const res = await fetch('/metrics');
+        const text = await res.text();
+        const lines = text.split('\n').filter((l) => l && !l.startsWith('#'));
+        pre.textContent = lines.slice(0, 80).join('\n') + (lines.length > 80 ? '\n… ещё строк: ' + (lines.length - 80) : '');
+      } catch (e) {
+        msg.textContent = e.message;
+        pre.textContent = '';
+      }
+    });
+
+    refreshApiJobs();
+    setInterval(refreshApiJobs, 8000);
   </script>
 </body>
 </html>

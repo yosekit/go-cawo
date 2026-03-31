@@ -1,0 +1,89 @@
+{{- if and .Values.postgres.enabled .Values.server.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cawo.fullname" . }}-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cawo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  replicas: {{ .Values.server.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "cawo.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "cawo.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: api
+    spec:
+      containers:
+        - name: cawo-server
+          image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
+          imagePullPolicy: {{ .Values.server.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.server.service.port }}
+          env:
+            - name: CAWO_SERVER_HOST
+              value: "0.0.0.0"
+            - name: CAWO_SERVER_PORT
+              value: {{ .Values.server.service.port | quote }}
+            - name: CAWO_DB_HOST
+              value: {{ include "cawo.postgresServiceName" . | quote }}
+            - name: CAWO_DB_PORT
+              value: "5432"
+            - name: CAWO_DB_SSL_MODE
+              value: disable
+            - name: CAWO_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "cawo.postgresSecretName" . }}
+                  key: postgres-db
+            - name: CAWO_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "cawo.postgresSecretName" . }}
+                  key: postgres-user
+            - name: CAWO_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "cawo.postgresSecretName" . }}
+                  key: postgres-password
+            {{- if .Values.carbon.mock }}
+            - name: CAWO_CARBON_MOCK_MODE
+              value: "true"
+            {{- end }}
+            {{- if and (not .Values.carbon.mock) .Values.carbon.apiKeySecret }}
+            - name: ELECTRICITY_MAPS_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.carbon.apiKeySecret | quote }}
+                  key: {{ .Values.carbon.apiKeySecretKey | quote }}
+            {{- end }}
+          args:
+            {{- if .Values.server.enableExecutor }}
+            - --executor
+            {{- end }}
+            {{- if .Values.carbon.mock }}
+            - --mock
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
+{{- end }}

@@ -1,0 +1,20 @@
+{{- if and .Values.postgres.enabled .Values.server.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "cawo.fullname" . }}-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cawo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  type: {{ .Values.server.service.type | quote }}
+  ports:
+    - port: {{ .Values.server.service.port }}
+      targetPort: http
+      name: http
+  selector:
+    app.kubernetes.io/name: {{ include "cawo.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: api
+{{- end }}

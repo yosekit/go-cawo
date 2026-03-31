@@ -1,0 +1,40 @@
+# Права для cawo-controller в namespace cawo (ServiceAccount + Role + RoleBinding).
+# Применение: kubectl apply -f deploy/kubernetes/cawo-controller-rbac.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cawo-controller
+  namespace: cawo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cawo-controller
+  namespace: cawo
+rules:
+  - apiGroups: ["cawo.io"]
+    resources: ["cawojobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["cawo.io"]
+    resources: ["cawojobs/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cawo-controller
+  namespace: cawo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cawo-controller
+subjects:
+  - kind: ServiceAccount
+    name: cawo-controller
+    namespace: cawo

@@ -1,0 +1,83 @@
+# Одноузловой PostgreSQL для разработки/kind (данные в emptyDir — пропадут при удалении Pod).
+# Использование: kubectl apply -n cawo -f deploy/kubernetes/postgres.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cawo-postgres
+  labels:
+    app.kubernetes.io/component: postgres
+type: Opaque
+stringData:
+  postgres-user: cawo
+  postgres-password: cawo-dev-password
+  postgres-db: cawo
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cawo-postgres
+  labels:
+    app.kubernetes.io/component: postgres
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5432
+      targetPort: postgres
+      name: postgres
+  selector:
+    app: cawo-postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cawo-postgres
+  labels:
+    app: cawo-postgres
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cawo-postgres
+  template:
+    metadata:
+      labels:
+        app: cawo-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: cawo-postgres
+                  key: postgres-user
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cawo-postgres
+                  key: postgres-password
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: cawo-postgres
+                  key: postgres-db
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+              subPath: pgdata
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      volumes:
+        - name: data
+          emptyDir: {}

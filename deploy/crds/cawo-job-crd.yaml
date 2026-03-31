@@ -1,0 +1,115 @@
+# CAWOJob — декларативная заявка на работу для carbon-aware планировщика.
+# Установка: kubectl apply -f deploy/crds/cawo-job-crd.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: cawojobs.cawo.io
+spec:
+  group: cawo.io
+  scope: Namespaced
+  names:
+    plural: cawojobs
+    singular: cawojob
+    kind: CAWOJob
+    shortNames:
+      - cj
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required:
+                - name
+                - type
+                - resources
+                - durationMinutes
+                - containerImage
+              properties:
+                name:
+                  type: string
+                  description: Человекочитаемое имя задачи
+                type:
+                  type: string
+                  description: Тип нагрузки (как JobType в scheduler)
+                  enum:
+                    - batch
+                    - realtime
+                resources:
+                  type: object
+                  required:
+                    - cpu
+                    - ramMB
+                  properties:
+                    cpu:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      description: Запрос CPU в «ядрах» (как в scheduler.Resources)
+                    ramMB:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      description: Память в мебибайтах
+                    diskMB:
+                      type: integer
+                      format: int32
+                      minimum: 0
+                      description: Опционально, для будущего использования
+                durationMinutes:
+                  type: integer
+                  format: int32
+                  minimum: 1
+                constraints:
+                  type: object
+                  properties:
+                    maxCarbonIntensity:
+                      type: number
+                      description: Верхняя граница углеродной интенсивности
+                    preferredRegions:
+                      type: array
+                      items:
+                        type: string
+                    excludedRegions:
+                      type: array
+                      items:
+                        type: string
+                    maxLatencyMS:
+                      type: integer
+                      format: int32
+                containerImage:
+                  type: string
+                  minLength: 1
+                command:
+                  type: array
+                  items:
+                    type: string
+                  description: Переопределение entrypoint контейнера
+                environment:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: Переменные окружения для контейнера
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  description: Состояние жизненного цикла с точки зрения оператора
+                scheduledRegion:
+                  type: string
+                carbonIntensity:
+                  type: number
+                estimatedCO2:
+                  type: number
+                message:
+                  type: string
+                observedGeneration:
+                  type: integer
+                  format: int64

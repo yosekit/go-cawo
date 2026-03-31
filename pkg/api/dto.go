@@ -87,3 +87,67 @@ type JobMetricsResponse struct {
 	EstimatedCO2KG  float64 `json:"estimated_co2_kg"`
 	ActualCO2KG     float64 `json:"actual_co2_kg,omitempty"`
 }
+
+// --- Kubernetes / CAWOJob UI API ---
+
+type K8sMetaResponse struct {
+	Enabled          bool   `json:"enabled"`
+	Namespace        string `json:"namespace"`
+	Connected        bool   `json:"connected"`
+	ClusterVersion   string `json:"cluster_version,omitempty"`
+	Error            string `json:"error,omitempty"`
+}
+
+type CAWOJobSummaryDTO struct {
+	Namespace       string `json:"namespace"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	Generation      int64  `json:"generation"`
+	Phase           string `json:"phase"`
+	ScheduledRegion string `json:"scheduled_region"`
+	Message         string `json:"message,omitempty"`
+	SpecName        string `json:"spec_name"`
+	ContainerImage  string `json:"container_image"`
+	Type            string `json:"type"`
+	PodName         string `json:"pod_name"`
+}
+
+type PodSummaryDTO struct {
+	Namespace        string `json:"namespace"`
+	Name             string `json:"name"`
+	Phase            string `json:"phase"`
+	PodIP            string `json:"pod_ip"`
+	Region           string `json:"region"`
+	JobID            string `json:"job_id"`
+	ContainerImage   string `json:"container_image,omitempty"`
+	Started          string `json:"started_at,omitempty"`
+}
+
+type CAWOJobSpecResourcesDTO struct {
+	CPU    int `json:"cpu" binding:"required,min=1"`
+	RamMB  int `json:"ramMB" binding:"required,min=1"`
+	DiskMB int `json:"diskMB,omitempty"`
+}
+
+type CAWOJobSpecConstraintsDTO struct {
+	MaxCarbonIntensity *float64 `json:"maxCarbonIntensity,omitempty"`
+	PreferredRegions   []string `json:"preferredRegions,omitempty"`
+	ExcludedRegions    []string `json:"excludedRegions,omitempty"`
+	MaxLatencyMS       *int     `json:"maxLatencyMS,omitempty"`
+}
+
+type CAWOJobSpecDTO struct {
+	Name             string                   `json:"name" binding:"required"`
+	Type             string                   `json:"type" binding:"required"`
+	Resources        CAWOJobSpecResourcesDTO  `json:"resources" binding:"required"`
+	DurationMinutes  int                      `json:"durationMinutes" binding:"required,min=1"`
+	Constraints      *CAWOJobSpecConstraintsDTO `json:"constraints,omitempty"`
+	ContainerImage   string                   `json:"containerImage" binding:"required"`
+	Command          []string                 `json:"command,omitempty"`
+	Environment      map[string]string        `json:"environment,omitempty"`
+}
+
+type CreateCAWOJobRequest struct {
+	MetadataName string         `json:"metadata_name" binding:"required"`
+	Spec         CAWOJobSpecDTO `json:"spec" binding:"required"`
+}

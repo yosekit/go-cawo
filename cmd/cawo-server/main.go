@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/joho/godotenv"
@@ -26,6 +27,9 @@ func main() {
 	apiKey := flag.String("api-key", appCfg.Carbon.APIKey, "Electricity Maps API key (overrides config / env)")
 	mock := flag.Bool("mock", appCfg.Carbon.MockMode, "Use mock carbon data")
 	enableExecutor := flag.Bool("executor", false, "Enable Docker executor")
+	k8s := flag.Bool("k8s", false, "Expose Kubernetes CAWOJob/Pod UI over HTTP API (kubeconfig / in-cluster)")
+	k8sNamespace := flag.String("k8s-namespace", "cawo", "Default namespace for CAWOJob / Pods in UI")
+	kubeconfig := flag.String("kubeconfig", "", "Path to kubeconfig (empty: in-cluster or ~/.kube/config)")
 	flag.Parse()
 
 	if *apiKey != "" {
@@ -44,6 +48,19 @@ func main() {
 		carbonClient = carbon.NewClient(key)
 	}
 
+	k8sEnabled := *k8s || strings.EqualFold(strings.TrimSpace(os.Getenv("CAWO_K8S_ENABLED")), "true")
+	k8sNS := strings.TrimSpace(*k8sNamespace)
+	if k8sNS == "" {
+		k8sNS = strings.TrimSpace(os.Getenv("CAWO_K8S_NAMESPACE"))
+	}
+	if k8sNS == "" {
+		k8sNS = "cawo"
+	}
+	kcfg := strings.TrimSpace(*kubeconfig)
+	if kcfg == "" {
+		kcfg = strings.TrimSpace(os.Getenv("CAWO_KUBECONFIG"))
+	}
+
 	serverCfg := api.ServerConfig{
 		Host:           *host,
 		Port:           *port,
@@ -57,6 +74,10 @@ func main() {
 		MetricsEnabled: appCfg.Metrics.Enabled,
 		MetricsPath:    appCfg.Metrics.Path,
 		Version:        "1.0.0",
+
+		KubernetesEnabled:    k8sEnabled,
+		KubernetesNamespace:  k8sNS,
+		KubernetesKubeconfig: kcfg,
 	}
 
 	server, err := api.NewServer(serverCfg)

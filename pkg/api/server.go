@@ -33,6 +33,11 @@ type ServerConfig struct {
 	MetricsPath    string
 
 	Version string
+
+	// Kubernetes — UI и API для CAWOJob/Pod (клиент к kube-apiserver).
+	KubernetesEnabled    bool
+	KubernetesNamespace  string
+	KubernetesKubeconfig string
 }
 
 type Server struct {
@@ -137,6 +142,19 @@ func NewServer(config ServerConfig) (*Server, error) {
 
 	handler := NewHandler(store, sched, prom)
 
+	var k8sRT *K8sRuntime
+	var k8sInitErr error
+	if config.KubernetesEnabled {
+		rt, kerr := NewK8sRuntime(config.KubernetesKubeconfig, config.KubernetesNamespace)
+		if kerr != nil {
+			k8sInitErr = kerr
+			log.Printf("Warning: Kubernetes UI/API: клиент не создан (%v) — дашборд покажет ошибку; API задач и БД работают.", kerr)
+		} else {
+			k8sRT = rt
+			log.Printf("✓ Kubernetes UI/API enabled (namespace=%s)", config.KubernetesNamespace)
+		}
+	}
+
 	v1 := router.Group("/api/v1")
 	{
 		v1.GET("/health", handler.Health)
@@ -158,6 +176,13 @@ func NewServer(config ServerConfig) (*Server, error) {
 			v1.GET("/health/executor", executorHandler.HealthWithExecutor)
 			log.Println("✓ Executor endpoints enabled")
 		}
+
+		RegisterK8sAPI(v1, K8sRegistration{
+			Desired:   config.KubernetesEnabled,
+			Namespace: config.KubernetesNamespace,
+			Runtime:   k8sRT,
+			InitError: k8sInitErr,
+		})
 	}
 
 	return &Server{

@@ -1,0 +1,24 @@
+1. Проверка:
+   kubectl get crd cawojobs.cawo.io
+   kubectl get deploy -n {{ .Release.Namespace }} -l app.kubernetes.io/component=controller
+
+2. Ноды должны иметь лейбл региона (как выбрал планировщик), например:
+   kubectl label node <node> cawo.io/region=DE --overwrite
+
+3. Пример задачи (из корня репозитория):
+   kubectl apply -n {{ .Release.Namespace }} -f deploy/examples/cawo-job-sample.yaml
+
+4. Логи контроллера:
+   kubectl logs -n {{ .Release.Namespace }} deploy/{{ include "cawo.controllerName" . }} -f
+
+{{- if .Values.postgres.enabled }}
+
+5. PostgreSQL включён (сервис {{ include "cawo.postgresServiceName" . }}). Миграция — Helm hook post-install (Job). Логи:
+   kubectl logs -n {{ .Release.Namespace }} job/{{ include "cawo.fullname" . }}-db-migrate
+   Внимание: 003_postgres_schema.sql делает DROP таблиц — только для пустой/демо БД.
+{{- end }}
+{{- if and .Values.postgres.enabled .Values.server.enabled }}
+
+6. API: сервис {{ include "cawo.fullname" . }}-api:{{ .Values.server.service.port }} (ClusterIP). Проброс:
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "cawo.fullname" . }}-api {{ .Values.server.service.port }}:{{ .Values.server.service.port }}
+{{- end }}

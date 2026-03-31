@@ -1,0 +1,20 @@
+# Пример после: kubectl apply -f deploy/kubernetes/namespace.yaml && kubectl apply -f deploy/crds/
+apiVersion: cawo.io/v1alpha1
+kind: CAWOJob
+metadata:
+  name: sample-training-job
+  namespace: cawo
+spec:
+  name: "Sample batch job"
+  type: batch
+  resources:
+    cpu: 1
+    ramMB: 512
+  durationMinutes: 5
+  constraints:
+    maxCarbonIntensity: 200
+    # Одна нода — один регион в лейбле cawo.io/region (см. kubectl label node ...).
+    preferredRegions:
+      - FR
+  containerImage: busybox:1.36
+  command: ["sh", "-c", "echo hello from cawo && sleep 10"]
