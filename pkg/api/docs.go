@@ -2,6 +2,7 @@ package api
 
 import (
 	"io/fs"
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -16,19 +17,16 @@ func registerUIDocsRoutes(router *gin.Engine) {
 
 	router.GET("/swagger/*path", swaggerUI)
 
-	router.GET("/dashboard", func(c *gin.Context) {
-		b, err := webui.Assets.ReadFile("dashboard.html")
-		if err != nil {
-			c.Status(http.StatusNotFound)
-			return
-		}
-		c.Data(http.StatusOK, "text/html; charset=utf-8", b)
-	})
-
-	staticFS, err := fs.Sub(webui.Assets, "static")
-	if err == nil {
-		router.StaticFS("/web/static", http.FS(staticFS))
+	distFS, err := fs.Sub(webui.Assets, "dist")
+	if err != nil {
+		log.Printf("web UI: dist: %v", err)
+	} else {
+		router.StaticFS("/web/app", http.FS(distFS))
 	}
+
+	router.GET("/dashboard", func(c *gin.Context) {
+		c.Redirect(http.StatusFound, "/web/app/")
+	})
 }
 
 const swaggerUIPage = `<!DOCTYPE html>

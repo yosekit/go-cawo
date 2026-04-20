@@ -44,7 +44,7 @@ secrets.yaml
 Thumbs.db
 
 # Build artifacts
-dist/
+/dist/
 bin/
 build/
 

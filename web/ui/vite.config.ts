@@ -1,0 +1,21 @@
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+// Сборка в web/dist — отдаётся Go через embed
+export default defineConfig({
+  plugins: [react()],
+  base: "/web/app/",
+  build: {
+    outDir: "../dist",
+    emptyOutDir: true,
+    assetsDir: "assets",
+  },
+  server: {
+    port: 5173,
+    proxy: {
+      "/api": { target: "http://127.0.0.1:8080", changeOrigin: true },
+      "/metrics": { target: "http://127.0.0.1:8080", changeOrigin: true },
+      "/swagger": { target: "http://127.0.0.1:8080", changeOrigin: true },
+    },
+  },
+});

@@ -1,5 +1,11 @@
-# Локальный PostgreSQL для CAWO. Подхватывает CAWO_DB_* из .env при `docker compose up`.
-# Схема накатывается один раз при первом старте пустого тома (см. migrations/003_postgres_schema.sql).
+# Полный локальный стек CAWO:
+# - postgres: обязательная БД
+# - server: основной API + React UI /web/app/ (редирект /dashboard)
+# - controller: Kubernetes reconcile-loop (опционально, профиль k8s)
+#
+# Быстрый старт:
+#   docker compose up -d --build
+#   docker compose --profile k8s up -d --build
 
 services:
   postgres:
@@ -20,6 +26,65 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    container_name: cawo-server
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CAWO_SERVER_HOST: 0.0.0.0
+      CAWO_SERVER_PORT: 8080
+      CAWO_DB_HOST: postgres
+      CAWO_DB_PORT: 5432
+      CAWO_DB_NAME: ${CAWO_DB_NAME:-cawo}
+      CAWO_DB_USER: ${CAWO_DB_USER:-cawo}
+      CAWO_DB_PASSWORD: ${CAWO_DB_PASSWORD:-cawo}
+      CAWO_DB_SSL_MODE: ${CAWO_DB_SSL_MODE:-disable}
+      CAWO_CARBON_MOCK_MODE: ${CAWO_CARBON_MOCK_MODE:-true}
+      CAWO_CARBON_API_KEY: ${CAWO_CARBON_API_KEY:-}
+      ELECTRICITY_MAPS_API_KEY: ${ELECTRICITY_MAPS_API_KEY:-}
+      CAWO_METRICS_ENABLED: ${CAWO_METRICS_ENABLED:-true}
+      CAWO_METRICS_PATH: ${CAWO_METRICS_PATH:-/metrics}
+      # Для Kubernetes UI/API внутри server:
+      CAWO_K8S_ENABLED: ${CAWO_K8S_ENABLED:-false}
+      CAWO_K8S_NAMESPACE: ${CAWO_K8S_NAMESPACE:-cawo}
+      CAWO_KUBECONFIG: ${CAWO_KUBECONFIG:-}
+    ports:
+      - "${CAWO_SERVER_PORT:-8080}:8080"
+    command: ["--mock"]
+    restart: unless-stopped
+
+  controller:
+    profiles: ["k8s"]
+    build:
+      context: .
+      dockerfile: Dockerfile.controller
+    container_name: cawo-controller
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CAWO_DB_HOST: postgres
+      CAWO_DB_PORT: 5432
+      CAWO_DB_NAME: ${CAWO_DB_NAME:-cawo}
+      CAWO_DB_USER: ${CAWO_DB_USER:-cawo}
+      CAWO_DB_PASSWORD: ${CAWO_DB_PASSWORD:-cawo}
+      CAWO_DB_SSL_MODE: ${CAWO_DB_SSL_MODE:-disable}
+      CAWO_CARBON_API_KEY: ${CAWO_CARBON_API_KEY:-}
+      ELECTRICITY_MAPS_API_KEY: ${ELECTRICITY_MAPS_API_KEY:-}
+      # Требуется доступный kubeconfig (в контейнере это /root/.kube/config).
+      KUBECONFIG: /root/.kube/config
+    volumes:
+      - ${HOME}/.kube:/root/.kube:ro
+    command:
+      - --namespace=${CAWO_K8S_NAMESPACE:-cawo}
+      - --workers=${CAWO_CONTROLLER_WORKERS:-2}
+      - --mock
+    restart: unless-stopped
 
 volumes:
   cawo_pgdata:

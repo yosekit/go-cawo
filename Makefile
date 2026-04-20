@@ -1,15 +1,24 @@
-.PHONY: build build-server build-controller run run-server run-executor test clean install deps prepare-data build-example helm-template sync-chart-sql db-up db-down db-reset
+.PHONY: build build-server build-server-go web-build build-controller run run-server run-executor test clean install deps prepare-data build-example helm-template sync-chart-sql db-up db-down db-reset up up-k8s down logs
 
 build:
 	go build -o bin/cawo ./cmd/cawo
 
-build-server:
+# Сборка React-панели в web/dist (нужен Node.js + npm)
+web-build:
+	@command -v npm >/dev/null 2>&1 || { echo "npm не найден: установите Node.js или соберите UI в Docker"; exit 1; }
+	cd web/ui && npm install && npm run build
+
+build-server: web-build
 	go build -o bin/cawo-server ./cmd/cawo-server
 
 build-controller:
 	go build -o bin/cawo-controller ./cmd/cawo-controller
 
 build-all: build build-server build-controller
+
+# Только Go, без пересборки фронта (если web/dist уже актуален)
+build-server-go:
+	go build -o bin/cawo-server ./cmd/cawo-server
 
 # Копировать SQL схему в чарт (после изменения migrations/003_postgres_schema.sql)
 sync-chart-sql:
@@ -87,6 +96,20 @@ db-reset:
 	@echo "Удаляю том с данными БД — следующий db-up создаст чистую БД и заново накатит схему."
 	docker compose down -v
 
+up:
+	docker compose up -d --build
+	@echo "CAWO stack запущен (postgres + server). API: http://localhost:$${CAWO_SERVER_PORT:-8080}, UI: /web/app/"
+
+up-k8s:
+	docker compose --profile k8s up -d --build
+	@echo "CAWO stack + controller запущен (нужен доступный kubeconfig в ~/.kube/config)"
+
+down:
+	docker compose down
+
+logs:
+	docker compose logs -f --tail=200
+
 docker-check:
 	@if ! command -v docker >/dev/null 2>&1; then \
 		echo "❌ Docker is not installed"; \
@@ -113,7 +136,9 @@ help:
 	@echo ""
 	@echo "Основные команды:"
 	@echo "  build                - Сборка CLI бинарника"
-	@echo "  build-server         - Сборка сервера"
+	@echo "  web-build            - Сборка React UI → web/dist (npm)"
+	@echo "  build-server         - web-build + сборка сервера"
+	@echo "  build-server-go      - только Go (без npm)"
 	@echo "  build-all            - Сборка всех бинарников"
 	@echo "  build-example        - Сборка примеров"
 	@echo ""
@@ -141,6 +166,10 @@ help:
 	@echo "  db-up                - PostgreSQL в Docker (compose), схема при первом запуске"
 	@echo "  db-down              - Остановить контейнер БД"
 	@echo "  db-reset             - compose down -v (сброс данных + схемы при следующем db-up)"
+	@echo "  up                   - Полный локальный стек в контейнерах (postgres + server)"
+	@echo "  up-k8s               - Стек + Kubernetes controller (profile k8s)"
+	@echo "  down                 - Остановить и удалить compose-контейнеры"
+	@echo "  logs                 - Поток логов compose"
 	@echo "  docker-check         - Проверка установки Docker"
 	@echo "  setup-docker         - Настройка прав Docker"
 	@echo ""

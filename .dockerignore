@@ -1,0 +1,13 @@
+.git
+.github
+.cursor
+bin
+data
+temp
+web/ui/node_modules
+*.log
+*.md
+*.txt
+*.db
+*.sqlite
+*.sqlite3

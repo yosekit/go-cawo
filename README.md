@@ -2,12 +2,62 @@
 
 Carbon-Aware Workload Orchestrator — API на Go, хранилище **только PostgreSQL**.
 
+## Запуск в Docker Compose (одной командой)
+
+Минимальный стек (PostgreSQL + API server + веб-панель):
+
+```bash
+docker compose up -d --build
+# или
+make up
+```
+
+Проверка:
+
+```bash
+docker compose ps
+curl http://localhost:8080/api/v1/health
+```
+
+Панель (React SPA): `http://localhost:8080/web/app/` (редирект с `/dashboard`)
+
+### Kubernetes controller в контейнере
+
+Контроллер запускается отдельным compose-профилем `k8s` (нужен рабочий `~/.kube/config` на хосте):
+
+```bash
+docker compose --profile k8s up -d --build
+# или
+make up-k8s
+```
+
+## Веб-интерфейс (React + Vite)
+
+Исходники: `web/ui/`. Сборка кладёт статику в `web/dist/` и вшивается в бинарник через `embed`.
+
+```bash
+cd web/ui
+npm install
+npm run dev
+```
+
+Dev-сервер Vite (`http://localhost:5173`) проксирует `/api` и `/metrics` на `http://127.0.0.1:8080` — сначала запустите `cawo-server`.
+
+Продакшен-сборка:
+
+```bash
+make web-build
+# или: cd web/ui && npm install && npm run build
+```
+
 ## Сборка
 
 ```bash
-go build -o bin/cawo-server ./cmd/cawo-server
-# опционально CLI
-go build -o bin/cawo ./cmd/cawo
+make build-all
+# или по отдельности:
+make build-server    # npm-сборка UI + cawo-server
+make build-server-go # только Go (нужен актуальный web/dist)
+make build           # CLI cawo
 ```
 
 ## PostgreSQL в WSL (Ubuntu)
@@ -50,5 +100,5 @@ psql -h localhost -U cawo -d cawo
 Проверка API (нужны `curl` и `jq`):
 
 ```bash
-./scripts/test-iteration4.sh
+./scripts/test-api.sh
 ```

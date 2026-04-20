@@ -2,6 +2,5 @@ package webui
 
 import "embed"
 
-//go:embed dashboard.html
-//go:embed static/style.css
+//go:embed all:dist
 var Assets embed.FS
