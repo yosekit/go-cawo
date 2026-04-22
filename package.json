@@ -1,0 +1,10 @@
+{
+  "name": "go-cawo",
+  "private": true,
+  "scripts": {
+    "dev": "npm run dev --prefix web/ui",
+    "build": "npm run build --prefix web/ui",
+    "preview": "npm run preview --prefix web/ui",
+    "install:ui": "npm install --prefix web/ui"
+  }
+}
