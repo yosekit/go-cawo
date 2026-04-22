@@ -38,6 +38,10 @@ secrets.yaml
 *.swp
 *.swo
 *~
+.cursor/
+.cursorrules
+.cursorignore
+.claude/
 
 # OS
 .DS_Store
