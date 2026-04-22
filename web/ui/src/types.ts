@@ -1,3 +1,121 @@
+// ============================================
+// CAWO Dashboard Types
+// ============================================
+
+// Region & Server Types
+export interface Region {
+  id: string;
+  name: string;
+  country: string;
+  countryCode: string;
+  coordinates: { lat: number; lng: number };
+  status: 'online' | 'offline' | 'degraded';
+  carbonIntensity: number; // gCO2/kWh
+  latency: number; // ms
+  cost: number; // relative cost 0-100
+  activeJobs: number;
+  capacity: number;
+  energySource: string;
+}
+
+export interface ServerConnection {
+  from: string;
+  to: string;
+  latency: number;
+  bandwidth: number;
+  active: boolean;
+}
+
+// Job Types
+export type JobStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+export type JobPriority = 'low' | 'medium' | 'high' | 'critical';
+
+export interface Job {
+  id: string;
+  name: string;
+  status: JobStatus;
+  priority: JobPriority;
+  region: string;
+  carbonIntensity: number;
+  co2Saved: number;
+  startedAt: string;
+  completedAt?: string;
+  duration?: number;
+  progress: number;
+  containerImage: string;
+  cpuUsage: number;
+  memoryUsage: number;
+  logs?: LogEntry[];
+}
+
+// Log Types
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+export interface LogEntry {
+  id: string;
+  timestamp: string;
+  level: LogLevel;
+  message: string;
+  source: string;
+  jobId?: string;
+  region?: string;
+  metadata?: Record<string, unknown>;
+}
+
+// Metrics Types
+export interface MetricPoint {
+  timestamp: string;
+  value: number;
+}
+
+export interface MetricSeries {
+  name: string;
+  data: MetricPoint[];
+  color?: string;
+}
+
+export interface DashboardMetrics {
+  totalJobs: number;
+  activeJobs: number;
+  completedJobs: number;
+  failedJobs: number;
+  totalCO2Saved: number;
+  avgCarbonIntensity: number;
+  avgLatency: number;
+  uptime: number;
+  carbonHistory: MetricPoint[];
+  jobsHistory: MetricPoint[];
+}
+
+// Auto-Selector Types
+export interface SelectorWeights {
+  carbon: number; // 0-100
+  latency: number; // 0-100
+  cost: number; // 0-100
+}
+
+export interface RegionRecommendation {
+  region: Region;
+  score: number;
+  carbonScore: number;
+  latencyScore: number;
+  costScore: number;
+  reasoning: string;
+}
+
+// Analytics Types
+export interface AnalyticsData {
+  carbonByRegion: { region: string; value: number }[];
+  jobsByStatus: { status: string; count: number }[];
+  carbonTrend: MetricPoint[];
+  costSavings: number;
+  efficiencyScore: number;
+}
+
+// Navigation
+export type NavSection = 'dashboard' | 'regions' | 'jobs' | 'logs' | 'analytics';
+
+// Legacy types for API compatibility
 export interface Stats {
   total_jobs: number;
   active_jobs: number;
