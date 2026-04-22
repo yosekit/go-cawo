@@ -31,8 +31,8 @@ function fmtNum(n: number | null | undefined) {
   return Number(n).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 }
 
-const axisStyle = { color: "#8b9bb8", font: { size: 11 } as const };
-const gridColor = "rgba(94, 234, 212, 0.06)";
+const axisStyle = { color: "#a1a1aa", font: { size: 11 } as const };
+const gridColor = "rgba(39, 39, 42, 0.9)";
 
 const chartOpts = {
   responsive: true,
@@ -72,63 +72,67 @@ export function Overview({ onTick }: { onTick?: number }) {
 
   return (
     <motion.section
-      className="section"
+      className="mb-12 scroll-mt-8"
       id="overview"
       initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-60px" }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
     >
-      <div className="section-head">
-        <h2 className="section-title">Обзор</h2>
-        <p className="section-purpose">Ключевые показатели и распределение по регионам.</p>
+      <div className="mb-5">
+        <h2 className="mb-1 text-xl font-semibold tracking-[-0.02em] text-fg">Обзор</h2>
+        <p className="m-0 text-[0.95rem] leading-relaxed text-muted">Ключевые показатели и распределение по регионам.</p>
       </div>
 
-      {err && <p className="form-msg err">{err}</p>}
+      {err && <p className="text-sm text-red-400">{err}</p>}
 
-      <div className="stats-grid">
+      <div className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
         <motion.div
-          className="stat-card"
+          className="rounded-lg border border-border bg-surface px-5 py-4"
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.05, duration: 0.35 }}
         >
-          <h3>Всего задач</h3>
-          <div className="value">{stats ? fmtNum(stats.total_jobs) : "—"}</div>
+          <h3 className="mb-1 text-[0.78rem] font-medium uppercase tracking-wide text-muted">Всего задач</h3>
+          <div className="text-[1.65rem] font-semibold tabular-nums text-fg">{stats ? fmtNum(stats.total_jobs) : "—"}</div>
         </motion.div>
         <motion.div
-          className="stat-card"
+          className="rounded-lg border border-border bg-surface px-5 py-4"
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.1, duration: 0.35 }}
         >
-          <h3>CO₂ сэкономлено</h3>
-          <div className="value">{stats ? `${fmtNum(stats.total_co2_saved_kg)} kg` : "—"}</div>
+          <h3 className="mb-1 text-[0.78rem] font-medium uppercase tracking-wide text-muted">CO₂ сэкономлено</h3>
+          <div className="text-[1.65rem] font-semibold tabular-nums text-fg">
+            {stats ? `${fmtNum(stats.total_co2_saved_kg)} kg` : "—"}
+          </div>
         </motion.div>
         <motion.div
-          className="stat-card"
+          className="rounded-lg border border-border bg-surface px-5 py-4"
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.15, duration: 0.35 }}
         >
-          <h3>Активные</h3>
-          <div className="value">{stats ? fmtNum(stats.active_jobs) : "—"}</div>
+          <h3 className="mb-1 text-[0.78rem] font-medium uppercase tracking-wide text-muted">Активные</h3>
+          <div className="text-[1.65rem] font-semibold tabular-nums text-fg">{stats ? fmtNum(stats.active_jobs) : "—"}</div>
         </motion.div>
         <motion.div
-          className="stat-card"
+          className="rounded-lg border border-border bg-surface px-5 py-4"
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.2, duration: 0.35 }}
         >
-          <h3>Средняя интенсивность</h3>
-          <div className="value">{stats ? `${fmtNum(stats.avg_carbon_intensity)} g/kWh` : "—"}</div>
+          <h3 className="mb-1 text-[0.78rem] font-medium uppercase tracking-wide text-muted">Средняя интенсивность</h3>
+          <div className="text-[1.65rem] font-semibold tabular-nums text-fg">
+            {stats ? `${fmtNum(stats.avg_carbon_intensity)} g/kWh` : "—"}
+          </div>
         </motion.div>
       </div>
 
-      <div className="charts-grid">
-        <div className="chart-card">
-          <h2>Задачи по регионам</h2>
-          <div className="chart-wrap">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-5">
+        <div className="min-h-[280px] rounded-lg border border-border bg-surface p-5">
+          <h2 className="mb-4 text-base font-semibold tracking-[-0.02em] text-fg">Задачи по регионам</h2>
+          <div className="relative h-[220px]">
             {regions.length > 0 ? (
               <Bar
                 data={{
@@ -137,7 +141,7 @@ export function Overview({ onTick }: { onTick?: number }) {
                     {
                       label: "Jobs",
                       data: jobCounts,
-                      backgroundColor: "rgba(45, 212, 191, 0.65)",
+                      backgroundColor: "rgba(161, 161, 170, 0.55)",
                       borderRadius: 6,
                     },
                   ],
@@ -154,13 +158,13 @@ export function Overview({ onTick }: { onTick?: number }) {
                 }}
               />
             ) : (
-              <p className="section-purpose">Нет данных по регионам</p>
+              <p className="m-0 text-[0.95rem] leading-relaxed text-muted">Нет данных по регионам</p>
             )}
           </div>
         </div>
-        <div className="chart-card">
-          <h2>Углеродная интенсивность, gCO₂/kWh</h2>
-          <div className="chart-wrap">
+        <div className="min-h-[280px] rounded-lg border border-border bg-surface p-5">
+          <h2 className="mb-4 text-base font-semibold tracking-[-0.02em] text-fg">Углеродная интенсивность, gCO₂/kWh</h2>
+          <div className="relative h-[220px]">
             {regions.length > 0 ? (
               <Line
                 data={{
@@ -169,8 +173,8 @@ export function Overview({ onTick }: { onTick?: number }) {
                     {
                       label: "gCO₂/kWh",
                       data: carbons,
-                      borderColor: "rgb(96, 165, 250)",
-                      backgroundColor: "rgba(96, 165, 250, 0.12)",
+                      borderColor: "rgb(161, 161, 170)",
+                      backgroundColor: "rgba(161, 161, 170, 0.08)",
                       tension: 0.25,
                       fill: true,
                     },
@@ -179,7 +183,7 @@ export function Overview({ onTick }: { onTick?: number }) {
                 options={chartOpts}
               />
             ) : (
-              <p className="section-purpose">Нет данных</p>
+              <p className="m-0 text-[0.95rem] leading-relaxed text-muted">Нет данных</p>
             )}
           </div>
         </div>

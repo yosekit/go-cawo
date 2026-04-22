@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/JobsPanel.tsx","./src/components/K8sPanel.tsx","./src/components/MetricsPanel.tsx","./src/components/Overview.tsx","./src/components/RecommendPanel.tsx"],"version":"5.7.3"}

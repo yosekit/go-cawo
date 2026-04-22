@@ -12,12 +12,27 @@ import {
 
 function phaseClass(ph: string) {
   const p = (ph || "").toLowerCase();
-  if (p === "running" || p === "scheduled") return "phase-run";
-  if (p === "succeeded" || p === "completed") return "phase-ok";
-  if (p === "failed") return "phase-bad";
-  if (p === "pending") return "phase-wait";
-  return "";
+  if (p === "running" || p === "scheduled")
+    return "border-emerald-500/25 bg-emerald-500/10 text-emerald-400";
+  if (p === "succeeded" || p === "completed") return "border-green-500/25 bg-green-500/10 text-green-400";
+  if (p === "failed") return "border-red-500/25 bg-red-500/10 text-red-400";
+  if (p === "pending") return "border-amber-500/25 bg-amber-500/10 text-amber-400";
+  return "border-border bg-black text-muted";
 }
+
+const inputCls =
+  "w-full rounded-md border border-border bg-black px-2.5 py-2 text-sm leading-relaxed text-fg focus:border-zinc-600 focus:outline-none focus:ring-0";
+const labelCls = "flex flex-col gap-1.5 text-[0.8rem] leading-relaxed text-muted";
+const btn =
+  "inline-flex items-center justify-center rounded-md border border-border border-t border-t-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-4 py-2 text-sm font-medium leading-relaxed text-fg transition-colors hover:bg-accent";
+const btnPrimary =
+  "inline-flex items-center justify-center rounded-md border border-border border-t border-t-white/15 bg-gradient-to-b from-zinc-700 to-zinc-950 px-4 py-2 text-sm font-semibold leading-relaxed text-fg transition-colors hover:bg-accent hover:from-accent hover:to-accent disabled:cursor-not-allowed disabled:opacity-50";
+const btnSm =
+  "inline-flex items-center justify-center rounded-md border border-border border-t border-t-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-2.5 py-1.5 text-xs font-medium leading-relaxed text-fg transition-colors hover:bg-accent";
+const btnDanger =
+  "inline-flex items-center justify-center rounded-md border border-red-900/40 border-t border-t-red-400/20 bg-gradient-to-b from-red-950/40 to-red-950/10 px-2.5 py-1.5 text-xs font-medium leading-relaxed text-red-400 transition-colors hover:bg-red-950/50";
+
+const badgeBase = "inline-block rounded-md border px-2 py-0.5 text-xs font-medium leading-relaxed";
 
 export function K8sPanel() {
   const [meta, setMeta] = useState<K8sMeta | null>(null);
@@ -133,8 +148,8 @@ export function K8sPanel() {
 
   if (!meta) {
     return (
-      <section className="section" id="k8s-wrap">
-        <p className="section-purpose">Проверка API…</p>
+      <section className="mb-12 scroll-mt-8" id="k8s-wrap">
+        <p className="text-[0.95rem] leading-relaxed text-muted">Проверка API…</p>
       </section>
     );
   }
@@ -142,20 +157,22 @@ export function K8sPanel() {
   if (!meta.enabled) {
     return (
       <motion.section
-        className="section"
+        className="mb-12 scroll-mt-8"
         id="k8s-wrap"
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
         transition={{ duration: 0.45 }}
       >
-        <div className="section-head">
-          <h2 className="section-title">Kubernetes</h2>
+        <div className="mb-5">
+          <h2 className="mb-1 text-xl font-semibold tracking-[-0.02em] text-fg">Kubernetes</h2>
         </div>
-        <div className="panel k8s-disabled-note">
+        <div className="rounded-lg border border-border bg-surface p-5 text-[0.95rem] leading-relaxed text-muted">
           <p>
-            Включите <code>--k8s</code> или <code>CAWO_K8S_ENABLED=true</code>; при необходимости задайте{" "}
-            <code>CAWO_K8S_NAMESPACE</code>, <code>CAWO_KUBECONFIG</code>.
+            Включите <code className="rounded-md border border-border bg-black px-1.5 py-0.5 text-fg">--k8s</code> или{" "}
+            <code className="rounded-md border border-border bg-black px-1.5 py-0.5 text-fg">CAWO_K8S_ENABLED=true</code>; при необходимости задайте{" "}
+            <code className="rounded-md border border-border bg-black px-1.5 py-0.5 text-fg">CAWO_K8S_NAMESPACE</code>,{" "}
+            <code className="rounded-md border border-border bg-black px-1.5 py-0.5 text-fg">CAWO_KUBECONFIG</code>.
           </p>
         </div>
       </motion.section>
@@ -164,26 +181,26 @@ export function K8sPanel() {
 
   return (
     <motion.section
-      className="section"
+      className="mb-12 scroll-mt-8"
       id="k8s-wrap"
       initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-60px" }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
     >
-      <div className="section-head">
-        <h2 className="section-title">Kubernetes</h2>
-        <p className="section-purpose">
+      <div className="mb-5">
+        <h2 className="mb-1 text-xl font-semibold tracking-[-0.02em] text-fg">Kubernetes</h2>
+        <p className="m-0 text-[0.95rem] leading-relaxed text-muted">
           namespace: {meta.namespace || "—"}
           {meta.cluster_version ? ` · API кластера: ${meta.cluster_version}` : ""} · REST /api/v1/k8s/*
         </p>
       </div>
 
-      <div className="panel k8s-toolbar">
-        <label className="inline-label">
+      <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface p-5">
+        <label className="inline-flex flex-row items-center gap-2 text-[0.8rem] text-muted">
           namespace
           <input
-            className="input-sm"
+            className={`w-32 ${inputCls}`}
             value={ns}
             onChange={(e) => {
               setNs(e.target.value);
@@ -191,102 +208,103 @@ export function K8sPanel() {
             }}
           />
         </label>
-        <button type="button" className="btn" onClick={() => void refreshLists()}>
+        <button type="button" className={btn} onClick={() => void refreshLists()}>
           Обновить
         </button>
-        <span className={`k8s-conn ${meta.connected ? "ok" : "err"}`}>
+        <span className={`text-sm ${meta.connected ? "text-green-400" : "text-red-400"}`}>
           {meta.connected ? "подключено к API" : `нет связи: ${meta.error || ""}`}
         </span>
       </div>
 
-      <div className="panel">
-        <h3 className="panel-title">Создать CAWOJob</h3>
-        <form className="form-grid" onSubmit={(e) => void onCreate(e)}>
-          <label>
+      <div className="mb-5 rounded-lg border border-border bg-surface p-5">
+        <h3 className="mb-4 text-base font-semibold tracking-[-0.02em] text-fg">Создать CAWOJob</h3>
+        <form className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-4 gap-y-3.5" onSubmit={(e) => void onCreate(e)}>
+          <label className={labelCls}>
             metadata name
-            <input name="meta_name" required placeholder="my-job-1" pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" />
+            <input name="meta_name" required placeholder="my-job-1" pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" className={inputCls} />
           </label>
-          <label>
+          <label className={labelCls}>
             spec name
-            <input name="spec_name" required placeholder="Training" />
+            <input name="spec_name" required placeholder="Training" className={inputCls} />
           </label>
-          <label>
+          <label className={labelCls}>
             type
-            <select name="type" defaultValue="batch">
+            <select name="type" defaultValue="batch" className={inputCls}>
               <option value="batch">batch</option>
               <option value="realtime">realtime</option>
             </select>
           </label>
-          <label>
+          <label className={labelCls}>
             container image
-            <input name="image" required defaultValue="busybox:1.36" />
+            <input name="image" required defaultValue="busybox:1.36" className={inputCls} />
           </label>
-          <label>
+          <label className={labelCls}>
             CPU (cores)
-            <input name="cpu" type="number" min={1} defaultValue={1} />
+            <input name="cpu" type="number" min={1} defaultValue={1} className={inputCls} />
           </label>
-          <label>
+          <label className={labelCls}>
             RAM (Mi)
-            <input name="ram" type="number" min={1} defaultValue={512} />
+            <input name="ram" type="number" min={1} defaultValue={512} className={inputCls} />
           </label>
-          <label>
+          <label className={labelCls}>
             duration (min)
-            <input name="duration" type="number" min={1} defaultValue={5} />
+            <input name="duration" type="number" min={1} defaultValue={5} className={inputCls} />
           </label>
-          <label className="span-2">
+          <label className={`${labelCls} md:col-span-2`}>
             preferred regions
-            <input name="regions" placeholder="DE, FR" />
+            <input name="regions" placeholder="DE, FR" className={inputCls} />
           </label>
-          <label className="span-2">
+          <label className={`${labelCls} md:col-span-2`}>
             command (JSON array)
-            <input name="command" placeholder='["sh","-c","echo hi && sleep 30"]' />
+            <input name="command" placeholder='["sh","-c","echo hi && sleep 30"]' className={inputCls} />
           </label>
-          <div className="span-2">
-            <button type="submit" className="btn btn-primary" disabled={!meta.connected}>
+          <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+            <button type="submit" className={btnPrimary} disabled={!meta.connected}>
               Создать в кластере
             </button>
-            <span className="form-msg">{formMsg}</span>
+            <span className="text-sm leading-relaxed text-muted">{formMsg}</span>
           </div>
         </form>
       </div>
 
-      <div className="grid-two">
-        <div className="panel">
-          <h3 className="panel-title">
-            CAWOJob <span className="badge">{cawoJobs.length}</span>
+      <div className="mb-5 grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-5">
+        <div className="rounded-lg border border-border bg-surface p-5">
+          <h3 className="mb-4 flex flex-wrap items-center gap-3 text-base font-semibold tracking-[-0.02em] text-fg">
+            CAWOJob{" "}
+            <span className={`${badgeBase} border-border bg-black text-fg`}>{cawoJobs.length}</span>
           </h3>
-          <div className="table-scroll">
-            <table className="data-table">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[0.85rem] leading-relaxed">
               <thead>
                 <tr>
-                  <th>Имя</th>
-                  <th>Фаза</th>
-                  <th>Регион</th>
-                  <th>Pod</th>
-                  <th>Образ</th>
-                  <th />
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted">Имя</th>
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted">Фаза</th>
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted">Регион</th>
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted">Pod</th>
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted">Образ</th>
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted" />
                 </tr>
               </thead>
               <tbody>
                 {cawoJobs.map((j) => (
-                  <tr key={j.name}>
-                    <td>
-                      <strong>{j.name}</strong>
-                      <div className="cell-sub">{j.spec_name}</div>
+                  <tr key={j.name} className="transition-colors hover:bg-accent">
+                    <td className="border-b border-border py-2.5 pl-0 pr-2 align-top">
+                      <strong className="text-fg">{j.name}</strong>
+                      <div className="text-[0.78rem] text-muted">{j.spec_name}</div>
                     </td>
-                    <td>
-                      <span className={`badge phase ${phaseClass(j.phase)}`}>{j.phase || "—"}</span>
+                    <td className="border-b border-border py-2.5 pl-0 pr-2 align-top">
+                      <span className={`${badgeBase} border ${phaseClass(j.phase)}`}>{j.phase || "—"}</span>
                     </td>
-                    <td>{j.scheduled_region || "—"}</td>
-                    <td className="mono">{j.pod_name || "—"}</td>
-                    <td className="cell-clip" title={j.container_image}>
+                    <td className="border-b border-border py-2.5 pl-0 pr-2 text-fg">{j.scheduled_region || "—"}</td>
+                    <td className="border-b border-border py-2.5 pl-0 pr-2 font-mono text-[0.8rem] text-fg">{j.pod_name || "—"}</td>
+                    <td className="max-w-[180px] overflow-hidden text-ellipsis whitespace-nowrap border-b border-border py-2.5 pl-0 pr-2 text-fg" title={j.container_image}>
                       {j.container_image}
                     </td>
-                    <td className="actions">
-                      <button type="button" className="btn btn-sm" onClick={() => void onLogs(j.pod_name)}>
+                    <td className="border-b border-border py-2.5 pl-0 pr-2 text-right whitespace-nowrap">
+                      <button type="button" className={btnSm} onClick={() => void onLogs(j.pod_name)}>
                         Логи Pod
                       </button>{" "}
-                      <button type="button" className="btn btn-sm btn-danger" onClick={() => void onDelJob(j.name)}>
+                      <button type="button" className={btnDanger} onClick={() => void onDelJob(j.name)}>
                         Удалить
                       </button>
                     </td>
@@ -296,36 +314,36 @@ export function K8sPanel() {
             </table>
           </div>
         </div>
-        <div className="panel">
-          <h3 className="panel-title">
-            Pod (app=cawo) <span className="badge">{pods.length}</span>
+        <div className="rounded-lg border border-border bg-surface p-5">
+          <h3 className="mb-4 flex flex-wrap items-center gap-3 text-base font-semibold tracking-[-0.02em] text-fg">
+            Pod (app=cawo) <span className={`${badgeBase} border-border bg-black text-fg`}>{pods.length}</span>
           </h3>
-          <div className="table-scroll">
-            <table className="data-table">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[0.85rem] leading-relaxed">
               <thead>
                 <tr>
-                  <th>Pod</th>
-                  <th>Фаза</th>
-                  <th>Регион</th>
-                  <th>IP</th>
-                  <th>Образ</th>
-                  <th />
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted">Pod</th>
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted">Фаза</th>
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted">Регион</th>
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted">IP</th>
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted">Образ</th>
+                  <th className="border-b border-border py-2.5 pl-0 pr-2 text-left font-medium text-muted" />
                 </tr>
               </thead>
               <tbody>
                 {pods.map((p) => (
-                  <tr key={p.name}>
-                    <td className="mono">{p.name}</td>
-                    <td>
-                      <span className={`badge phase ${phaseClass(p.phase)}`}>{p.phase || "—"}</span>
+                  <tr key={p.name} className="transition-colors hover:bg-accent">
+                    <td className="border-b border-border py-2.5 pl-0 pr-2 font-mono text-[0.8rem] text-fg">{p.name}</td>
+                    <td className="border-b border-border py-2.5 pl-0 pr-2">
+                      <span className={`${badgeBase} border ${phaseClass(p.phase)}`}>{p.phase || "—"}</span>
                     </td>
-                    <td>{p.region || "—"}</td>
-                    <td>{p.pod_ip || "—"}</td>
-                    <td className="cell-clip" title={p.container_image}>
+                    <td className="border-b border-border py-2.5 pl-0 pr-2 text-fg">{p.region || "—"}</td>
+                    <td className="border-b border-border py-2.5 pl-0 pr-2 text-fg">{p.pod_ip || "—"}</td>
+                    <td className="max-w-[180px] overflow-hidden text-ellipsis whitespace-nowrap border-b border-border py-2.5 pl-0 pr-2 text-fg" title={p.container_image}>
                       {p.container_image || "—"}
                     </td>
-                    <td>
-                      <button type="button" className="btn btn-sm" onClick={() => void onLogs(p.name)}>
+                    <td className="border-b border-border py-2.5 pl-0 pr-2">
+                      <button type="button" className={btnSm} onClick={() => void onLogs(p.name)}>
                         Логи
                       </button>
                     </td>
@@ -337,10 +355,10 @@ export function K8sPanel() {
         </div>
       </div>
 
-      <div className="panel">
-        <h3 className="panel-title">Логи</h3>
-        <p className="section-purpose">{logHint}</p>
-        <pre className="log-pre">{logText}</pre>
+      <div className="rounded-lg border border-border bg-surface p-5">
+        <h3 className="mb-3 text-base font-semibold tracking-[-0.02em] text-fg">Логи</h3>
+        <p className="mb-3 text-[0.95rem] leading-relaxed text-muted">{logHint}</p>
+        <pre className="m-0 max-h-[360px] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-black p-4 font-mono text-[0.78rem] leading-relaxed text-fg">{logText}</pre>
       </div>
     </motion.section>
   );
