@@ -3,12 +3,16 @@ package api
 import "github.com/yosekit/go-cawo/pkg/scheduler"
 
 type CreateJobRequest struct {
-	Name               string                      `json:"name" binding:"required"`
-	Type               scheduler.JobType           `json:"type" binding:"required"`
-	Resources          scheduler.Resources       `json:"resources" binding:"required"`
-	DurationMinutes    int                       `json:"duration_minutes" binding:"required,min=1"`
-	Constraints        *scheduler.Constraints    `json:"constraints,omitempty"`
+	Name               string                       `json:"name" binding:"required"`
+	Type               scheduler.JobType            `json:"type" binding:"required"`
+	Resources          scheduler.Resources        `json:"resources" binding:"required"`
+	DurationMinutes    int                        `json:"duration_minutes" binding:"required,min=1"`
+	Constraints        *scheduler.Constraints     `json:"constraints,omitempty"`
 	SchedulingStrategy scheduler.SchedulingStrategy `json:"scheduling_strategy,omitempty"`
+	// Для маршрута в Kubernetes (CAWOJob → Pod). Если пусто — busybox + sleep на duration.
+	ContainerImage   string            `json:"container_image,omitempty"`
+	ContainerCommand []string          `json:"container_command,omitempty"`
+	Environment      map[string]string `json:"environment,omitempty"`
 }
 
 type CreateJobResponse struct {
@@ -19,6 +23,9 @@ type CreateJobResponse struct {
 	AverageCarbon         float64 `json:"average_carbon"`
 	PotentialSavingsKG    float64 `json:"potential_savings_kg"`
 	Reason                string  `json:"reason"`
+	// CAWOJob.metadata.name, если API-сервер создал CR (Kubernetes включён и клиент к кластеру есть).
+	CawoJobName      string `json:"cawo_job_name,omitempty"`
+	KubernetesSynced bool   `json:"kubernetes_synced,omitempty"`
 }
 
 type JobResponse struct {
@@ -110,6 +117,8 @@ type CAWOJobSummaryDTO struct {
 	ContainerImage  string `json:"container_image"`
 	Type            string `json:"type"`
 	PodName         string `json:"pod_name"`
+	// ID задачи в БД (вкладка Jobs), если CAWOJob создан через POST /api/v1/jobs.
+	AppJobID string `json:"app_job_id,omitempty"`
 }
 
 type PodSummaryDTO struct {

@@ -4,13 +4,16 @@ import (
 	"context"
 	"flag"
 	"log"
+	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/joho/godotenv"
 	"github.com/yosekit/go-cawo/pkg/carbon"
 	"github.com/yosekit/go-cawo/pkg/config"
 	"github.com/yosekit/go-cawo/pkg/controller"
+	"github.com/yosekit/go-cawo/pkg/k8sclient"
 	"github.com/yosekit/go-cawo/pkg/orchestrator"
 	"github.com/yosekit/go-cawo/pkg/scheduler"
 	"k8s.io/client-go/dynamic"
@@ -61,6 +64,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("orchestrator: %v", err)
 	}
+	if v := strings.TrimSpace(os.Getenv("CAWO_K8S_RELAX_NODE_SELECTOR")); v == "1" || strings.EqualFold(v, "true") {
+		log.Println("cawo-controller: CAWO_K8S_RELAX_NODE_SELECTOR=true — Pods without regional nodeSelector (demo / single node)")
+	}
 
 	sched := scheduler.NewScheduler(carbonClient)
 	ctrl, err := controller.New(dyn, ns, sched, orch)
@@ -84,5 +90,10 @@ func restConfig(kubeconfigPath string) (*rest.Config, error) {
 		}
 		path = clientcmd.RecommendedHomeFile
 	}
-	return clientcmd.BuildConfigFromFlags("", path)
+	cfg, err := clientcmd.BuildConfigFromFlags("", path)
+	if err != nil {
+		return nil, err
+	}
+	k8sclient.ApplyTLSInsecureFromEnv(cfg)
+	return cfg, nil
 }

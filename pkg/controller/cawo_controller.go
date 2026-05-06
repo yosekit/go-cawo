@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -145,19 +146,25 @@ func (c *Controller) reconcile(ctx context.Context, key string) error {
 		return nil
 	}
 
+	log.Printf("cawo-controller: reconcile %s/%s (phase=%q)", ns, name, phase)
+
 	spec, err := cawojob.ParseSpec(u)
 	if err != nil {
+		log.Printf("cawo-controller: %s/%s parse spec: %v", ns, name, err)
 		return c.writeStatus(ctx, ns, name, u.GetGeneration(), "Failed", statusPayload{Message: err.Error()})
 	}
 
 	job, err := spec.ToSchedulerJob(string(u.GetUID()))
 	if err != nil {
+		log.Printf("cawo-controller: %s/%s to scheduler job: %v", ns, name, err)
 		return c.writeStatus(ctx, ns, name, u.GetGeneration(), "Failed", statusPayload{Message: err.Error()})
 	}
 
 	if err := c.sched.ScheduleJob(job); err != nil {
+		log.Printf("cawo-controller: %s/%s ScheduleJob: %v", ns, name, err)
 		return c.writeStatus(ctx, ns, name, u.GetGeneration(), "Failed", statusPayload{Message: err.Error()})
 	}
+	log.Printf("cawo-controller: %s/%s best region=%s (creating Pod if needed)", ns, name, job.ScheduledRegion)
 
 	ctrl := true
 	owners := []metav1.OwnerReference{
@@ -173,14 +180,24 @@ func (c *Controller) reconcile(ctx context.Context, key string) error {
 
 	err = c.orch.CreatePod(ctx, ns, job, job.ScheduledRegion, owners)
 	if err != nil && !apierrors.IsAlreadyExists(err) {
+		log.Printf("cawo-controller: %s/%s CreatePod: %v", ns, name, err)
 		return c.writeStatus(ctx, ns, name, u.GetGeneration(), "Failed", statusPayload{Message: err.Error()})
 	}
+	if err == nil {
+		log.Printf("cawo-controller: %s/%s Pod created; if Pending, label nodes cawo.io/region=REGION or set env CAWO_K8S_RELAX_NODE_SELECTOR=true", ns, name)
+	} else {
+		log.Printf("cawo-controller: %s/%s Pod already exists", ns, name)
+	}
 
-	return c.writeStatus(ctx, ns, name, u.GetGeneration(), "Scheduled", statusPayload{
+	if err2 := c.writeStatus(ctx, ns, name, u.GetGeneration(), "Scheduled", statusPayload{
 		Region:           job.ScheduledRegion,
 		CarbonIntensity:  job.CarbonIntensity,
 		EstimatedCO2:     job.EstimatedCO2KG,
-	})
+	}); err2 != nil {
+		log.Printf("cawo-controller: %s/%s update status: %v", ns, name, err2)
+		return err2
+	}
+	return nil
 }
 
 type statusPayload struct {

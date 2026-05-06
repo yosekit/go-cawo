@@ -139,7 +139,7 @@ func (h *K8sHandler) CreateCAWOJob(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "metadata_name is required"})
 		return
 	}
-	obj := buildCAWOJobUnstructured(ns, name, &req.Spec)
+	obj := buildCAWOJobUnstructured(ns, name, &req.Spec, nil)
 	created, err := h.rt.Dyn.Resource(h.rt.GVR).Namespace(ns).Create(ctx, obj, metav1.CreateOptions{})
 	if err != nil {
 		if apierrors.IsAlreadyExists(err) {
@@ -221,6 +221,10 @@ func summarizeCAWOJob(u *unstructured.Unstructured) CAWOJobSummaryDTO {
 	specName, _, _ := unstructured.NestedString(u.Object, "spec", "name")
 	img, _, _ := unstructured.NestedString(u.Object, "spec", "containerImage")
 	jt, _, _ := unstructured.NestedString(u.Object, "spec", "type")
+	appJobID := ""
+	if ann := u.GetAnnotations(); ann != nil {
+		appJobID = ann[cawoAppJobIDAnnotation]
+	}
 	return CAWOJobSummaryDTO{
 		Namespace:       u.GetNamespace(),
 		Name:            u.GetName(),
@@ -233,6 +237,7 @@ func summarizeCAWOJob(u *unstructured.Unstructured) CAWOJobSummaryDTO {
 		ContainerImage:  img,
 		Type:            jt,
 		PodName:         orchestrator.JobPodName(uid),
+		AppJobID:        appJobID,
 	}
 }
 
@@ -253,15 +258,23 @@ func detailCAWOJob(u *unstructured.Unstructured) gin.H {
 	}
 }
 
-func buildCAWOJobUnstructured(ns, metaName string, spec *CAWOJobSpecDTO) *unstructured.Unstructured {
+func buildCAWOJobUnstructured(ns, metaName string, spec *CAWOJobSpecDTO, extraAnnotations map[string]string) *unstructured.Unstructured {
+	md := map[string]interface{}{
+		"name":      metaName,
+		"namespace": ns,
+	}
+	if len(extraAnnotations) > 0 {
+		ann := make(map[string]interface{}, len(extraAnnotations))
+		for k, v := range extraAnnotations {
+			ann[k] = v
+		}
+		md["annotations"] = ann
+	}
 	m := map[string]interface{}{
 		"apiVersion": "cawo.io/v1alpha1",
 		"kind":       "CAWOJob",
-		"metadata": map[string]interface{}{
-			"name":      metaName,
-			"namespace": ns,
-		},
-		"spec": spec.toMap(),
+		"metadata":   md,
+		"spec":       spec.toMap(),
 	}
 	return &unstructured.Unstructured{Object: m}
 }

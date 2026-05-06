@@ -27,7 +27,7 @@ export interface ServerConnection {
 }
 
 // Job Types
-export type JobStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+export type JobStatus = 'pending' | 'scheduled' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type JobPriority = 'low' | 'medium' | 'high' | 'critical';
 
 export interface Job {
@@ -146,6 +146,8 @@ export interface CreateJobResponse {
   recommended_region: string;
   message?: string;
   error?: string;
+  cawo_job_name?: string;
+  kubernetes_synced?: boolean;
 }
 
 export interface RecommendationRegion {
@@ -178,6 +180,8 @@ export interface CAWOJobRow {
   pod_name: string;
   container_image: string;
   spec_name: string;
+  /** UUID задачи из POST /api/v1/jobs, если CAWOJob создан из вкладки Jobs */
+  app_job_id?: string;
 }
 
 export interface PodRow {

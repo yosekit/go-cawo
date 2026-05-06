@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, 
@@ -21,6 +21,7 @@ import { useDashboardData, useJobsData } from '../dataLayer';
 
 const statusConfig: Record<JobStatus, { label: string; class: string }> = {
   pending: { label: 'Pending', class: 'badge-muted' },
+  scheduled: { label: 'Scheduled', class: 'badge-info' },
   running: { label: 'Running', class: 'badge-info' },
   completed: { label: 'Completed', class: 'badge-success' },
   failed: { label: 'Failed', class: 'badge-danger' },
@@ -54,7 +55,7 @@ function JobRow({ job, onSelect, isSelected }: JobRowProps) {
     >
       <td>
         <div className="flex items-center gap-3">
-          <div className={`w-2 h-2 rounded-full ${job.status === 'running' ? 'bg-info animate-pulse' : job.status === 'completed' ? 'bg-accent' : job.status === 'failed' ? 'bg-danger' : 'bg-muted'}`} />
+          <div className={`w-2 h-2 rounded-full ${job.status === 'running' ? 'bg-info animate-pulse' : job.status === 'completed' ? 'bg-accent' : job.status === 'failed' ? 'bg-danger' : job.status === 'scheduled' ? 'bg-info' : 'bg-muted'}`} />
           <div>
             <p className="font-medium text-fg">{job.name}</p>
             <p className="text-xs text-muted font-mono">{job.id}</p>
@@ -248,11 +249,27 @@ function JobDetailsPanel({ job, onClose, onDeleted }: JobDetailsPanelProps) {
   );
 }
 
+const defaultNewJobForm = () => ({
+  name: `web-job-${Date.now()}`,
+  type: 'batch' as 'batch' | 'realtime',
+  cpu: 1,
+  ram_mb: 512,
+  disk_mb: 512,
+  duration_minutes: 10,
+  preferred_regions: 'NO, FR',
+  scheduling_strategy: '' as '' | 'greenest' | 'balanced' | 'cheapest' | 'fastest',
+  max_carbon_intensity: '',
+});
+
 export default function Jobs() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<JobStatus | 'all'>('all');
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [showNewJobModal, setShowNewJobModal] = useState(false);
+  const [newJobForm, setNewJobForm] = useState(defaultNewJobForm);
+  const [createJobError, setCreateJobError] = useState<string | null>(null);
+  const [createJobLoading, setCreateJobLoading] = useState(false);
   
   const { jobs, loading, error, refresh } = useJobsData();
   const { regions } = useDashboardData();
@@ -262,6 +279,60 @@ export default function Jobs() {
     const matchesStatus = statusFilter === 'all' || job.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+
+  const openNewJobModal = () => {
+    setNewJobForm(defaultNewJobForm());
+    setCreateJobError(null);
+    setShowNewJobModal(true);
+  };
+
+  const onCreateJobSubmit = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setCreateJobError(null);
+    setCreateJobLoading(true);
+    try {
+      const pr = newJobForm.preferred_regions
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean);
+      const maxRaw = newJobForm.max_carbon_intensity.trim();
+      const maxCarbon = maxRaw === '' ? undefined : Number(maxRaw);
+      if (maxRaw !== '' && (Number.isNaN(maxCarbon) || maxCarbon! < 0)) {
+        setCreateJobError('max_carbon_intensity: введите число или оставьте пусто');
+        setCreateJobLoading(false);
+        return;
+      }
+
+      const body: Record<string, unknown> = {
+        name: newJobForm.name.trim(),
+        type: newJobForm.type,
+        resources: {
+          cpu: newJobForm.cpu,
+          ram_mb: newJobForm.ram_mb,
+          disk_mb: newJobForm.disk_mb,
+        },
+        duration_minutes: newJobForm.duration_minutes,
+      };
+      if (newJobForm.scheduling_strategy) {
+        body.scheduling_strategy = newJobForm.scheduling_strategy;
+      }
+      if (pr.length > 0 || (maxCarbon !== undefined && !Number.isNaN(maxCarbon))) {
+        const constraints: Record<string, unknown> = {};
+        if (pr.length) constraints.preferred_regions = pr;
+        if (maxCarbon !== undefined && !Number.isNaN(maxCarbon)) {
+          constraints.max_carbon_intensity = maxCarbon;
+        }
+        body.constraints = constraints;
+      }
+      await createJob(body);
+      await refresh();
+      setShowNewJobModal(false);
+    } catch (e) {
+      setCreateJobError((e as Error).message);
+    } finally {
+      setCreateJobLoading(false);
+    }
+  };
   
   return (
     <div className="flex h-full">
@@ -276,26 +347,174 @@ export default function Jobs() {
             <h1 className="text-2xl font-semibold text-fg tracking-tight">Jobs</h1>
             <p className="text-sm text-muted mt-1">Manage and monitor your workloads</p>
           </div>
-          <button
-            className="btn btn-primary"
-            onClick={async () => {
-              try {
-                await createJob({
-                  name: `web-job-${Date.now()}`,
-                  type: "batch",
-                  resources: { cpu: 1, ram_mb: 512, disk_mb: 512 },
-                  duration_minutes: 10,
-                });
-                await refresh();
-              } catch (e) {
-                alert((e as Error).message);
-              }
-            }}
-          >
+          <button type="button" className="btn btn-primary" onClick={openNewJobModal}>
             <Plus className="w-4 h-4" />
             New Job
           </button>
         </motion.div>
+
+        <AnimatePresence>
+          {showNewJobModal && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="new-job-title"
+              onClick={() => setShowNewJobModal(false)}
+            >
+              <motion.div
+                initial={{ scale: 0.96, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.96, opacity: 0 }}
+                className="card max-h-[90vh] w-full max-w-lg overflow-y-auto p-6 shadow-card"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 id="new-job-title" className="text-lg font-semibold text-fg">
+                    New job
+                  </h2>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon btn-sm"
+                    onClick={() => setShowNewJobModal(false)}
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="mb-4 text-sm text-muted">
+                  Тело запроса как в <code className="rounded border border-border bg-surface-alt px-1">POST /api/v1/jobs</code>
+                </p>
+                <form className="space-y-4" onSubmit={onCreateJobSubmit}>
+                  <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                    name
+                    <input
+                      required
+                      className="input"
+                      value={newJobForm.name}
+                      onChange={(e) => setNewJobForm((f) => ({ ...f, name: e.target.value }))}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                    type
+                    <select
+                      className="input"
+                      value={newJobForm.type}
+                      onChange={(e) =>
+                        setNewJobForm((f) => ({
+                          ...f,
+                          type: e.target.value as 'batch' | 'realtime',
+                        }))
+                      }
+                    >
+                      <option value="batch">batch</option>
+                      <option value="realtime">realtime</option>
+                    </select>
+                  </label>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                      cpu
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        className="input"
+                        value={newJobForm.cpu}
+                        onChange={(e) => setNewJobForm((f) => ({ ...f, cpu: Number(e.target.value) }))}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                      ram_mb
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        className="input"
+                        value={newJobForm.ram_mb}
+                        onChange={(e) => setNewJobForm((f) => ({ ...f, ram_mb: Number(e.target.value) }))}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                      disk_mb
+                      <input
+                        type="number"
+                        min={0}
+                        required
+                        className="input"
+                        value={newJobForm.disk_mb}
+                        onChange={(e) => setNewJobForm((f) => ({ ...f, disk_mb: Number(e.target.value) }))}
+                      />
+                    </label>
+                  </div>
+                  <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                    duration_minutes
+                    <input
+                      type="number"
+                      min={1}
+                      required
+                      className="input"
+                      value={newJobForm.duration_minutes}
+                      onChange={(e) => setNewJobForm((f) => ({ ...f, duration_minutes: Number(e.target.value) }))}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                    constraints.preferred_regions (через запятую, например NO, FR)
+                    <input
+                      className="input font-mono text-xs"
+                      placeholder="NO, FR"
+                      value={newJobForm.preferred_regions}
+                      onChange={(e) => setNewJobForm((f) => ({ ...f, preferred_regions: e.target.value }))}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                    constraints.max_carbon_intensity (опционально)
+                    <input
+                      className="input font-mono text-xs"
+                      placeholder="например 200"
+                      value={newJobForm.max_carbon_intensity}
+                      onChange={(e) => setNewJobForm((f) => ({ ...f, max_carbon_intensity: e.target.value }))}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                    scheduling_strategy (по умолчанию greenest, если пусто)
+                    <select
+                      className="input"
+                      value={newJobForm.scheduling_strategy}
+                      onChange={(e) =>
+                        setNewJobForm((f) => ({
+                          ...f,
+                          scheduling_strategy: e.target.value as typeof f.scheduling_strategy,
+                        }))
+                      }
+                    >
+                      <option value="">default (greenest)</option>
+                      <option value="greenest">greenest</option>
+                      <option value="balanced">balanced</option>
+                      <option value="cheapest">cheapest</option>
+                      <option value="fastest">fastest</option>
+                    </select>
+                  </label>
+                  {createJobError && <p className="text-sm text-danger">{createJobError}</p>}
+                  <div className="flex flex-wrap justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setShowNewJobModal(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button type="submit" className="btn btn-primary" disabled={createJobLoading}>
+                      {createJobLoading ? 'Creating…' : 'Create job'}
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         {error && <p className="text-sm text-danger">{error}</p>}
         {loading && <p className="text-sm text-muted">Loading jobs...</p>}
         
@@ -331,7 +550,7 @@ export default function Jobs() {
                   className="absolute top-full right-0 mt-2 w-48 bg-surface border border-border rounded-lg shadow-card p-2 z-10"
                 >
                   <p className="text-xs text-muted px-2 py-1 mb-1">Status</p>
-                  {(['all', 'pending', 'running', 'completed', 'failed'] as const).map(status => (
+                  {(['all', 'pending', 'scheduled', 'running', 'completed', 'failed', 'cancelled'] as const).map(status => (
                     <button
                       key={status}
                       onClick={() => {
@@ -352,8 +571,9 @@ export default function Jobs() {
         </div>
         
         {/* Stats Row */}
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
           {[
+            { label: 'Scheduled', count: jobs.filter(j => j.status === 'scheduled').length, color: 'info' },
             { label: 'Running', count: jobs.filter(j => j.status === 'running').length, color: 'info' },
             { label: 'Pending', count: jobs.filter(j => j.status === 'pending').length, color: 'muted' },
             { label: 'Completed', count: jobs.filter(j => j.status === 'completed').length, color: 'accent' },

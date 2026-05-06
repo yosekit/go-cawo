@@ -26,7 +26,7 @@ const JOB_PRIORITIES: JobPriority[] = ["low", "medium", "high", "critical"];
 
 function parseStatus(status: string): JobStatus {
   const value = status.toLowerCase();
-  if (value === "running" || value === "completed" || value === "failed" || value === "cancelled") {
+  if (value === "scheduled" || value === "running" || value === "completed" || value === "failed" || value === "cancelled") {
     return value;
   }
   return "pending";
@@ -50,7 +50,7 @@ export function mapJobRowToUI(row: JobRow): Job {
     carbonIntensity: row.carbon_intensity || 0,
     co2Saved: 0,
     startedAt: new Date().toISOString(),
-    progress: status === "running" ? 55 : status === "completed" ? 100 : 0,
+    progress: status === "running" ? 55 : status === "completed" ? 100 : status === "scheduled" ? 5 : 0,
     containerImage: row.container_image || "n/a",
     cpuUsage: status === "running" ? 45 : 0,
     memoryUsage: status === "running" ? 52 : 0,

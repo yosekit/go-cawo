@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/yosekit/go-cawo/pkg/scheduler"
@@ -32,7 +33,13 @@ func JobPodName(jobID string) string {
 	return fmt.Sprintf("cawo-job-%s", suffix)
 }
 
+func relaxK8SNodeSelector() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("CAWO_K8S_RELAX_NODE_SELECTOR")))
+	return v == "1" || v == "true" || v == "yes"
+}
+
 // CreateJobPod собирает спецификацию Pod: лейблы, ресурсы, выбор ноды по региону и toleration под taint региональных нод.
+// При CAWO_K8S_RELAX_NODE_SELECTOR=true — без nodeSelector/toleration (однонодовый/демо кластер без лейблов cawo.io/region).
 // ownerReferences связывает Pod с CAWOJob (удаление CR по policy может удалить Pod).
 func CreateJobPod(job *scheduler.Job, region, namespace string, ownerReferences []metav1.OwnerReference) (*corev1.Pod, error) {
 	if job == nil {
@@ -70,21 +77,25 @@ func CreateJobPod(job *scheduler.Job, region, namespace string, ownerReferences 
 	if len(ownerReferences) > 0 {
 		om.OwnerReferences = ownerReferences
 	}
+	relax := relaxK8SNodeSelector()
+	var nodeSel map[string]string
+	var tols []corev1.Toleration
+	if !relax {
+		nodeSel = map[string]string{RegionNodeLabel: region}
+		tols = []corev1.Toleration{{
+			Key:      RegionTaintKey,
+			Operator: corev1.TolerationOpEqual,
+			Value:    region,
+			Effect:   corev1.TaintEffectNoSchedule,
+		}}
+	}
+
 	pod := &corev1.Pod{
 		ObjectMeta: om,
 		Spec: corev1.PodSpec{
-			RestartPolicy: corev1.RestartPolicyNever,
-			NodeSelector: map[string]string{
-				RegionNodeLabel: region,
-			},
-			Tolerations: []corev1.Toleration{
-				{
-					Key:      RegionTaintKey,
-					Operator: corev1.TolerationOpEqual,
-					Value:    region,
-					Effect:   corev1.TaintEffectNoSchedule,
-				},
-			},
+			RestartPolicy:  corev1.RestartPolicyNever,
+			NodeSelector:   nodeSel,
+			Tolerations:    tols,
 			Containers: []corev1.Container{
 				{
 					Name:    "job",

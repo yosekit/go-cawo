@@ -21,15 +21,31 @@ curl http://localhost:8080/api/v1/health
 
 Панель (React SPA): `http://localhost:8080/web/app/` (редирект с `/dashboard`)
 
-### Kubernetes controller в контейнере
+### Kubernetes (UI + controller) в Docker
 
-Контроллер запускается отдельным compose-профилем `k8s` (нужен рабочий `~/.kube/config` на хосте):
+На хосте `kubectl` ходит на API по `https://127.0.0.1:<port>`. **Внутри контейнера** `127.0.0.1` — это не ваш хост, поэтому без правки kubeconfig будет `connection refused` на `/api/v1/k8s/meta`.
+
+1. Включите Kubernetes (Docker Desktop / kind / minikube) и проверьте: `kubectl get nodes`.
+2. Сгенерируйте копию kubeconfig с `host.docker.internal` вместо `127.0.0.1` / `localhost`:
+
+```bash
+chmod +x scripts/kubeconfig-for-docker.sh
+./scripts/kubeconfig-for-docker.sh
+```
+
+3. В `.env` задайте `CAWO_K8S_ENABLED=true` (и при необходимости `CAWO_K8S_NAMESPACE=cawo`).
+4. Поднимите стек с профилем k8s:
 
 ```bash
 docker compose --profile k8s up -d --build
 # или
 make up-k8s
 ```
+
+Проверка: `curl -s http://localhost:8080/api/v1/k8s/meta` — `connected: true` (при задеплоенном CRD и namespace).
+
+Скрипт выставляет для текущего кластера `insecure-skip-tls-verify: true` в `config.cawo-docker`.  
+Если `kubectl`/YAML недостаточно (иногда `client-go` не применяет флаг), в `docker-compose` по умолчанию включено `CAWO_K8S_TLS_INSECURE=true` — сервер и контроллер тогда **явно** отключают проверку TLS для K8s API (только local dev, см. `pkg/k8sclient/tls.go`).
 
 ## Веб-интерфейс (React + Vite)
 

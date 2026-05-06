@@ -49,6 +49,7 @@ func main() {
 	}
 
 	k8sEnabled := *k8s || strings.EqualFold(strings.TrimSpace(os.Getenv("CAWO_K8S_ENABLED")), "true")
+	requireK8s := strings.EqualFold(strings.TrimSpace(os.Getenv("CAWO_REQUIRE_K8S_FOR_JOBS")), "true")
 	k8sNS := strings.TrimSpace(*k8sNamespace)
 	if k8sNS == "" {
 		k8sNS = strings.TrimSpace(os.Getenv("CAWO_K8S_NAMESPACE"))
@@ -78,6 +79,7 @@ func main() {
 		KubernetesEnabled:    k8sEnabled,
 		KubernetesNamespace:  k8sNS,
 		KubernetesKubeconfig: kcfg,
+		RequireK8sForJobs:    requireK8s,
 	}
 
 	server, err := api.NewServer(serverCfg)

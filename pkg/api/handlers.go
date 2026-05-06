@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -17,13 +18,22 @@ type Handler struct {
 	storage   storage.Storage
 	scheduler *scheduler.Scheduler
 	metrics   *metrics.Metrics
+	// k8s не nil, если CAWO_K8S_ENABLED и клиент к кластеру успешно создан.
+	k8s *K8sRuntime
+	// k8sDesired — в конфиге включён Kubernetes (пользователь ожидает CAWOJob).
+	k8sDesired bool
+	// requireK8sCR — без клиента к кластеру CreateJob не допускается.
+	requireK8sCR bool
 }
 
-func NewHandler(storage storage.Storage, scheduler *scheduler.Scheduler, m *metrics.Metrics) *Handler {
+func NewHandler(storage storage.Storage, scheduler *scheduler.Scheduler, m *metrics.Metrics, k8s *K8sRuntime, k8sDesired, requireK8sCR bool) *Handler {
 	return &Handler{
-		storage:   storage,
-		scheduler: scheduler,
-		metrics:   m,
+		storage:      storage,
+		scheduler:    scheduler,
+		metrics:      m,
+		k8s:          k8s,
+		k8sDesired:   k8sDesired,
+		requireK8sCR: requireK8sCR,
 	}
 }
 
@@ -37,26 +47,76 @@ func (h *Handler) CreateJob(c *gin.Context) {
 		return
 	}
 
+	if h != nil && h.requireK8sCR && h.k8s == nil {
+		log.Printf("cawo: CreateJob rejected: CAWO_REQUIRE_K8S_FOR_JOBS set but Kubernetes client is not available")
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{
+			Error:   "kubernetes_unavailable",
+			Message: "требуется рабочий kubeconfig (CAWO_K8S_ENABLED и доступ к API-серверу кластера); см. логи сервера",
+		})
+		return
+	}
+
 	job := scheduler.NewJob(req.Name, req.Type, req.Resources, req.DurationMinutes)
 	job.Constraints = req.Constraints
 	if req.SchedulingStrategy != "" {
 		job.SchedulingStrategy = scheduler.NormalizeSchedulingStrategy(req.SchedulingStrategy)
 	}
+	if len(req.Environment) > 0 {
+		job.Environment = req.Environment
+	} else {
+		job.Environment = make(map[string]string)
+	}
+	if req.ContainerImage != "" {
+		job.ContainerImage = req.ContainerImage
+	} else {
+		job.ContainerImage = "busybox:1.36"
+	}
+	if len(req.ContainerCommand) > 0 {
+		job.Command = append([]string(nil), req.ContainerCommand...)
+	} else {
+		job.Command = []string{
+			"sh", "-c",
+			fmt.Sprintf("echo cawo && sleep %d", max(30, job.DurationMinutes*60)),
+		}
+	}
 
 	if err := h.scheduler.ScheduleJob(job); err != nil {
+		log.Printf("cawo: CreateJob scheduling_failed name=%q: %v", req.Name, err)
 		c.JSON(http.StatusInternalServerError, ErrorResponse{
 			Error:   "scheduling_failed",
 			Message: err.Error(),
 		})
 		return
 	}
+	log.Printf("cawo: CreateJob id=%s name=%q region=%s (scheduled in API)", job.ID, job.Name, job.ScheduledRegion)
 
 	if err := h.storage.CreateJob(job); err != nil {
+		log.Printf("cawo: CreateJob storage_failed id=%s: %v", job.ID, err)
 		c.JSON(http.StatusInternalServerError, ErrorResponse{
 			Error:   "storage_failed",
 			Message: err.Error(),
 		})
 		return
+	}
+
+	cawoName, k8sErr := h.createCAWOJobForApp(c.Request.Context(), job)
+	if k8sErr != nil {
+		_ = h.storage.DeleteJob(job.ID)
+		log.Printf("cawo: CreateJob CAWOJob create failed id=%s: %v", job.ID, k8sErr)
+		c.JSON(http.StatusBadGateway, ErrorResponse{
+			Error:   "kubernetes_cawo_job_failed",
+			Message: k8sErr.Error(),
+		})
+		return
+	}
+	if cawoName != "" {
+		log.Printf("cawo: CreateJob CAWOJob name=%q id=%s ns=%s (controller will create Pod)", cawoName, job.ID, h.k8s.DefaultNS)
+	} else {
+		if h.k8sDesired {
+			log.Printf("cawo: CreateJob id=%s: Kubernetes enabled in config but API client is nil — no CAWOJob; fix kubeconfig / CAWO_KUBECONFIG", job.ID)
+		} else {
+			log.Printf("cawo: CreateJob id=%s: K8s API not enabled for server — only DB job (set CAWO_K8S_ENABLED=true to sync CAWOJob)", job.ID)
+		}
 	}
 
 	if h.metrics != nil {
@@ -84,7 +144,7 @@ func (h *Handler) CreateJob(c *gin.Context) {
 		reason = recommendation.BestRegion.Reason
 	}
 
-	c.JSON(http.StatusCreated, CreateJobResponse{
+	resp := CreateJobResponse{
 		JobID:                 job.ID,
 		RecommendedRegion:     job.ScheduledRegion,
 		RecommendedRegionName: regionName,
@@ -92,7 +152,12 @@ func (h *Handler) CreateJob(c *gin.Context) {
 		AverageCarbon:         avgCarbon,
 		PotentialSavingsKG:    job.SavedCO2KG,
 		Reason:                reason,
-	})
+	}
+	if cawoName != "" {
+		resp.CawoJobName = cawoName
+		resp.KubernetesSynced = true
+	}
+	c.JSON(http.StatusCreated, resp)
 }
 
 func (h *Handler) GetJob(c *gin.Context) {
@@ -143,6 +208,14 @@ func (h *Handler) ListJobs(c *gin.Context) {
 
 func (h *Handler) DeleteJob(c *gin.Context) {
 	id := c.Param("id")
+
+	if err := h.deleteCAWOJobForApp(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusBadGateway, ErrorResponse{
+			Error:   "kubernetes_delete_failed",
+			Message: err.Error(),
+		})
+		return
+	}
 
 	if err := h.storage.DeleteJob(id); err != nil {
 		c.JSON(http.StatusNotFound, ErrorResponse{

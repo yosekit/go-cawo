@@ -38,6 +38,8 @@ type ServerConfig struct {
 	KubernetesEnabled    bool
 	KubernetesNamespace  string
 	KubernetesKubeconfig string
+	// RequireK8sForJobs: POST /api/v1/jobs отклонять, если клиент к кластеру не поднят (CAWOJob обязателен).
+	RequireK8sForJobs bool
 }
 
 type Server struct {
@@ -140,8 +142,6 @@ func NewServer(config ServerConfig) (*Server, error) {
 		}
 	}
 
-	handler := NewHandler(store, sched, prom)
-
 	var k8sRT *K8sRuntime
 	var k8sInitErr error
 	if config.KubernetesEnabled {
@@ -154,6 +154,15 @@ func NewServer(config ServerConfig) (*Server, error) {
 			log.Printf("✓ Kubernetes UI/API enabled (namespace=%s)", config.KubernetesNamespace)
 		}
 	}
+	if config.RequireK8sForJobs {
+		if k8sRT == nil {
+			log.Printf("CAWO_REQUIRE_K8S_FOR_JOBS: POST /api/v1/jobs вернёт 503, пока клиент к кластеру не инициализирован")
+		} else {
+			log.Println("CAWO_REQUIRE_K8S_FOR_JOBS: каждая job обязана создать CAWOJob в кластере")
+		}
+	}
+
+	handler := NewHandler(store, sched, prom, k8sRT, config.KubernetesEnabled, config.RequireK8sForJobs)
 
 	v1 := router.Group("/api/v1")
 	{

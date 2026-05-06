@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/yosekit/go-cawo/pkg/cawojob"
+	"github.com/yosekit/go-cawo/pkg/k8sclient"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
@@ -53,6 +54,7 @@ func loadRESTConfigK8s(kubeconfigPath string) (*rest.Config, error) {
 	path := strings.TrimSpace(kubeconfigPath)
 	if path == "" {
 		if rc, err := rest.InClusterConfig(); err == nil {
+			k8sclient.ApplyTLSInsecureFromEnv(rc)
 			return rc, nil
 		}
 		// KUBECONFIG, ~/.kube/config и т.д. — как у kubectl.
@@ -64,7 +66,13 @@ func loadRESTConfigK8s(kubeconfigPath string) (*rest.Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w (задайте KUBECONFIG, создайте контекст: minikube/kind/k3s или скопируйте kubeconfig в ~/.kube/config)", err)
 		}
+		k8sclient.ApplyTLSInsecureFromEnv(cfg)
 		return cfg, nil
 	}
-	return clientcmd.BuildConfigFromFlags("", path)
+	cfg, err := clientcmd.BuildConfigFromFlags("", path)
+	if err != nil {
+		return nil, err
+	}
+	k8sclient.ApplyTLSInsecureFromEnv(cfg)
+	return cfg, nil
 }

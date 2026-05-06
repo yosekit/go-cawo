@@ -6,6 +6,14 @@
 # Быстрый старт:
 #   docker compose up -d --build
 #   docker compose --profile k8s up -d --build
+# WSL2: при OOM/падении VM на этапе go build — собрать по очереди:
+#   docker compose build server && docker compose --profile k8s build controller && docker compose --profile k8s up -d
+#
+# Kubernetes UI в cawo-server (/api/v1/k8s/*):
+#   1) В .env: CAWO_K8S_ENABLED=true
+#   2) Сгенерируйте kubeconfig для контейнеров (иначе 127.0.0.1 в API = connection refused):
+#        chmod +x scripts/kubeconfig-for-docker.sh && ./scripts/kubeconfig-for-docker.sh
+#   3) Путь внутри контейнера по умолчанию: /root/.kube/config.cawo-docker (см. CAWO_K8S_KUBECONFIG_FILE)
 
 services:
   postgres:
@@ -49,12 +57,21 @@ services:
       ELECTRICITY_MAPS_API_KEY: ${ELECTRICITY_MAPS_API_KEY:-}
       CAWO_METRICS_ENABLED: ${CAWO_METRICS_ENABLED:-true}
       CAWO_METRICS_PATH: ${CAWO_METRICS_PATH:-/metrics}
-      # Для Kubernetes UI/API внутри server:
+      # Для Kubernetes UI/API внутри server (включается CAWO_K8S_ENABLED=true):
       CAWO_K8S_ENABLED: ${CAWO_K8S_ENABLED:-false}
       CAWO_K8S_NAMESPACE: ${CAWO_K8S_NAMESPACE:-cawo}
-      CAWO_KUBECONFIG: ${CAWO_KUBECONFIG:-}
+      # Копия kubeconfig с host.docker.internal вместо 127.0.0.1 (см. scripts/kubeconfig-for-docker.sh)
+      CAWO_KUBECONFIG: ${CAWO_K8S_KUBECONFIG_FILE:-/root/.kube/config.cawo-docker}
+      # Сертификат K8s не на host.docker.internal — явный insecure в rest.Config (см. pkg/k8sclient/tls.go)
+      CAWO_K8S_TLS_INSECURE: ${CAWO_K8S_TLS_INSECURE:-true}
+      # CAWO_REQUIRE_K8S_FOR_JOBS=true — отклонять POST /jobs, если API к кластеру не поднят
     ports:
       - "${CAWO_SERVER_PORT:-8080}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Нужен config.cawo-docker на хосте (генерируется скриптом) + при желании исходный config
+      - ${HOME}/.kube:/root/.kube:ro
     command: ["--mock"]
     restart: unless-stopped
 
@@ -76,11 +93,15 @@ services:
       CAWO_DB_SSL_MODE: ${CAWO_DB_SSL_MODE:-disable}
       CAWO_CARBON_API_KEY: ${CAWO_CARBON_API_KEY:-}
       ELECTRICITY_MAPS_API_KEY: ${ELECTRICITY_MAPS_API_KEY:-}
-      # Требуется доступный kubeconfig (в контейнере это /root/.kube/config).
-      KUBECONFIG: /root/.kube/config
+      CAWO_K8S_TLS_INSECURE: ${CAWO_K8S_TLS_INSECURE:-true}
+      # Локальный/однонодовый кластер: убрать nodeSelector cawo.io/region, иначе Pod в Pending
+      CAWO_K8S_RELAX_NODE_SELECTOR: ${CAWO_K8S_RELAX_NODE_SELECTOR:-true}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ${HOME}/.kube:/root/.kube:ro
     command:
+      - --kubeconfig=${CAWO_K8S_KUBECONFIG_FILE:-/root/.kube/config.cawo-docker}
       - --namespace=${CAWO_K8S_NAMESPACE:-cawo}
       - --workers=${CAWO_CONTROLLER_WORKERS:-2}
       - --mock
