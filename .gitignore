@@ -49,6 +49,7 @@ Thumbs.db
 
 # Build artifacts
 /dist/
+web/dist/
 bin/
 build/
 
