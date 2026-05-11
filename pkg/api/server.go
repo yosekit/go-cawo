@@ -40,6 +40,9 @@ type ServerConfig struct {
 	KubernetesKubeconfig string
 	// RequireK8sForJobs: POST /api/v1/jobs отклонять, если клиент к кластеру не поднят (CAWOJob обязателен).
 	RequireK8sForJobs bool
+
+	// DemoAPIKey непустой — для маршрутов /api/* (кроме GET /api/v1/docs) и Prometheus /metrics требуется заголовок X-Cawo-Demo-Key или Bearer.
+	DemoAPIKey string
 }
 
 type Server struct {
@@ -103,7 +106,6 @@ func NewServer(config ServerConfig) (*Server, error) {
 	}
 
 	var prom *metrics.Metrics
-	metricsPath := normalizeMetricsPath(config.MetricsPath)
 	if config.MetricsEnabled {
 		prom = metrics.NewMetrics()
 	}
@@ -114,6 +116,12 @@ func NewServer(config ServerConfig) (*Server, error) {
 	router.Use(LoggerMiddleware())
 	router.Use(CORSMiddleware())
 	router.Use(ErrorHandlerMiddleware())
+
+	metricsPath := normalizeMetricsPath(config.MetricsPath)
+	if dk := strings.TrimSpace(config.DemoAPIKey); dk != "" {
+		router.Use(DemoAPIKeyMiddleware(dk, metricsPath))
+		log.Println("CAWO_DEMO_API_KEY: защита /api (кроме GET /api/v1/docs) и метрик")
+	}
 
 	if prom != nil {
 		router.GET(metricsPath, gin.WrapH(prom.Handler()))

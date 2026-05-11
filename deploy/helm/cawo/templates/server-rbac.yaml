@@ -1,0 +1,41 @@
+{{- $deploy := eq (include "cawo.deployServer" .) "true" }}
+{{- if and .Values.rbac.create $deploy .Values.server.kubernetes.enabled .Values.server.serviceAccount.create }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "cawo.fullname" . }}-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cawo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+rules:
+  - apiGroups: ["cawo.io"]
+    resources: ["cawojobs"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: ["cawo.io"]
+    resources: ["cawojobs/status"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "cawo.fullname" . }}-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cawo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "cawo.fullname" . }}-api
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "cawo.serverServiceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

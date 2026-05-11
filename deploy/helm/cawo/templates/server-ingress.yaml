@@ -1,0 +1,35 @@
+{{- if and (eq (include "cawo.deployServer" .) "true") .Values.server.ingress.enabled .Values.server.ingress.host }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "cawo.fullname" . }}-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cawo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+  {{- with .Values.server.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.server.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.server.ingress.host | quote }}
+      http:
+        paths:
+          - path: {{ .Values.server.ingress.path | quote }}
+            pathType: {{ .Values.server.ingress.pathType }}
+            backend:
+              service:
+                name: {{ include "cawo.fullname" . }}-api
+                port:
+                  number: {{ .Values.server.service.port }}
+  {{- if and .Values.server.ingress.tls.enabled .Values.server.ingress.tls.secretName }}
+  tls:
+    - hosts:
+        - {{ .Values.server.ingress.host | quote }}
+      secretName: {{ .Values.server.ingress.tls.secretName | quote }}
+  {{- end }}
+{{- end }}

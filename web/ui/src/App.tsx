@@ -37,11 +37,24 @@ export default function App() {
     }
   };
 
+  const showDemoBanner = import.meta.env.VITE_DEMO_BANNER === "true";
+
   return (
-    <div className="app-shell">
-      <Sidebar activeSection={activeSection} onSectionChange={setActiveSection} />
-      
-      <main className="main-content">
+    <div className="flex min-h-screen flex-col">
+      {showDemoBanner && (
+        <div
+          className="shrink-0 border-b border-border bg-surface-alt px-4 py-2 text-center text-xs text-muted-fg"
+          role="status"
+        >
+          Demo-окружение: общие данные, не production. Регион задачи — логический выбор по carbon intensity;
+          при <code className="rounded bg-surface px-1 font-mono text-fg">CAWO_K8S_RELAX_NODE_SELECTOR</code> поды
+          могут исполняться на любой ноде кластера.
+        </div>
+      )}
+      <div className="app-shell flex flex-1 min-h-0">
+        <Sidebar activeSection={activeSection} onSectionChange={setActiveSection} />
+
+        <main className="main-content">
         {/* Header */}
         <header className="header">
           <div className="flex items-center gap-4">
@@ -72,6 +85,7 @@ export default function App() {
           </AnimatePresence>
         </div>
       </main>
+      </div>
     </div>
   );
 }

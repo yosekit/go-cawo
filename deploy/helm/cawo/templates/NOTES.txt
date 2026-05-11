@@ -2,7 +2,10 @@
    kubectl get crd cawojobs.cawo.io
    kubectl get deploy -n {{ .Release.Namespace }} -l app.kubernetes.io/component=controller
 
-2. Ноды должны иметь лейбл региона (как выбрал планировщик), например:
+2. Одна нода / demo без лейблов нод:
+   Установите server.kubernetes.relaxNodeSelector=true и controller.relaxNodeSelector=true — поды без nodeSelector по cawo.io/region.
+
+   Несколько worker-нод: лейбл региона (как выбрал планировщик), например:
    kubectl label node <node> cawo.io/region=DE --overwrite
 
 3. Пример задачи (из корня репозитория):
@@ -17,8 +20,13 @@
    kubectl logs -n {{ .Release.Namespace }} job/{{ include "cawo.fullname" . }}-db-migrate
    Внимание: 003_postgres_schema.sql делает DROP таблиц — только для пустой/демо БД.
 {{- end }}
-{{- if and .Values.postgres.enabled .Values.server.enabled }}
+{{- if eq (include "cawo.deployServer" .) "true" }}
 
-6. API: сервис {{ include "cawo.fullname" . }}-api:{{ .Values.server.service.port }} (ClusterIP). Проброс:
+6. API: сервис {{ include "cawo.fullname" . }}-api:{{ .Values.server.service.port }} (ClusterIP). Полный runbook: deploy/DEMO.md. Проброс:
    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "cawo.fullname" . }}-api {{ .Values.server.service.port }}:{{ .Values.server.service.port }}
+{{- end }}
+
+{{- if and .Values.server.enabled .Values.server.externalDatabase.enabled (not .Values.postgres.enabled) }}
+
+7. Внешний PostgreSQL: миграция hook из chart не запускался — примените SQL вручную (см. deploy/DEMO.md).
 {{- end }}

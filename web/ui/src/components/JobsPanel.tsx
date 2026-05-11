@@ -48,17 +48,29 @@ export function JobsPanel({ onJobsChanged }: { onJobsChanged?: () => void }) {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    const body = {
+    const cpu = parseInt(String(fd.get("cpu")), 10);
+    const durationMinutes = parseInt(String(fd.get("duration_minutes")), 10);
+    const workload = String(fd.get("workload") || "light");
+
+    const body: Record<string, unknown> = {
       name: fd.get("name") as string,
       type: fd.get("type") as string,
       resources: {
-        cpu: parseInt(String(fd.get("cpu")), 10),
+        cpu,
         ram_mb: parseInt(String(fd.get("ram_mb")), 10),
         disk_mb: parseInt(String(fd.get("disk_mb")), 10) || 0,
       },
-      duration_minutes: parseInt(String(fd.get("duration_minutes")), 10),
+      duration_minutes: durationMinutes,
       constraints: pr.length ? { preferred_regions: pr } : undefined,
     };
+
+    if (workload === "stress") {
+      const nCpu = Math.min(Math.max(Number.isFinite(cpu) ? cpu : 1, 1), 4);
+      const sec = Math.max(30, (Number.isFinite(durationMinutes) ? durationMinutes : 10) * 60);
+      body.container_image = "polinux/stress";
+      body.container_command = ["stress", "--cpu", String(nCpu), "--timeout", `${sec}s`];
+    }
+
     try {
       const data = (await createJob(body)) as { job_id: string; recommended_region: string };
       setMsg(`Создано, job_id: ${data.job_id} → ${data.recommended_region}`);
@@ -129,6 +141,13 @@ export function JobsPanel({ onJobsChanged }: { onJobsChanged?: () => void }) {
           <label className={`${labelCls} md:col-span-2`}>
             preferred_regions (через запятую)
             <input name="preferred_regions" placeholder="DE, NO" className={inputCls} />
+          </label>
+          <label className={labelCls}>
+            workload
+            <select name="workload" defaultValue="light" className={inputCls}>
+              <option value="light">light (sleep)</option>
+              <option value="stress">stress (CPU)</option>
+            </select>
           </label>
           <div className="flex flex-wrap items-center gap-2 md:col-span-2">
             <button type="submit" className={btnPrimary}>

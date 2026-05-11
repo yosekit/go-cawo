@@ -71,3 +71,16 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
       name: {{ include "cawo.postgresSecretName" . }}
       key: postgres-db
 {{- end }}
+
+{{/* Сервер включён если есть Postgres из chart или внешний DSN через Secret */}}
+{{- define "cawo.deployServer" -}}
+{{- if and .Values.server.enabled (or .Values.postgres.enabled .Values.server.externalDatabase.enabled) -}}true{{- else -}}false{{- end -}}
+{{- end }}
+
+{{- define "cawo.serverServiceAccountName" -}}
+{{- if .Values.server.serviceAccount.create }}
+{{- default (printf "%s-api" (include "cawo.fullname" .)) .Values.server.serviceAccount.name }}
+{{- else }}
+{{- "default" }}
+{{- end }}
+{{- end }}

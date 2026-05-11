@@ -1,4 +1,4 @@
-{{- if and .Values.postgres.enabled .Values.server.enabled }}
+{{- if eq (include "cawo.deployServer" .) "true" }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -21,6 +21,11 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: api
     spec:
+      {{- $useK8sSA := and .Values.server.kubernetes.enabled .Values.rbac.create .Values.server.serviceAccount.create }}
+      {{- if $useK8sSA }}
+      serviceAccountName: {{ include "cawo.serverServiceAccountName" . }}
+      {{- end }}
+      automountServiceAccountToken: {{ if $useK8sSA }}true{{ else }}false{{ end }}
       containers:
         - name: cawo-server
           image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
@@ -33,6 +38,7 @@ spec:
               value: "0.0.0.0"
             - name: CAWO_SERVER_PORT
               value: {{ .Values.server.service.port | quote }}
+            {{- if .Values.postgres.enabled }}
             - name: CAWO_DB_HOST
               value: {{ include "cawo.postgresServiceName" . | quote }}
             - name: CAWO_DB_PORT
@@ -54,6 +60,29 @@ spec:
                 secretKeyRef:
                   name: {{ include "cawo.postgresSecretName" . }}
                   key: postgres-password
+            {{- else if .Values.server.externalDatabase.enabled }}
+            - name: CAWO_DB_HOST
+              value: {{ required "server.externalDatabase.host required" .Values.server.externalDatabase.host | quote }}
+            - name: CAWO_DB_PORT
+              value: {{ .Values.server.externalDatabase.port | quote }}
+            - name: CAWO_DB_SSL_MODE
+              value: {{ .Values.server.externalDatabase.sslMode | quote }}
+            - name: CAWO_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "server.externalDatabase.existingSecret required" .Values.server.externalDatabase.existingSecret | quote }}
+                  key: {{ .Values.server.externalDatabase.secretKeys.database | quote }}
+            - name: CAWO_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "server.externalDatabase.existingSecret required" .Values.server.externalDatabase.existingSecret | quote }}
+                  key: {{ .Values.server.externalDatabase.secretKeys.username | quote }}
+            - name: CAWO_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "server.externalDatabase.existingSecret required" .Values.server.externalDatabase.existingSecret | quote }}
+                  key: {{ .Values.server.externalDatabase.secretKeys.password | quote }}
+            {{- end }}
             {{- if .Values.carbon.mock }}
             - name: CAWO_CARBON_MOCK_MODE
               value: "true"
@@ -65,12 +94,41 @@ spec:
                   name: {{ .Values.carbon.apiKeySecret | quote }}
                   key: {{ .Values.carbon.apiKeySecretKey | quote }}
             {{- end }}
+            {{- if .Values.server.kubernetes.enabled }}
+            - name: CAWO_K8S_ENABLED
+              value: "true"
+            - name: CAWO_K8S_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            {{- if .Values.server.kubernetes.requireK8sForJobs }}
+            - name: CAWO_REQUIRE_K8S_FOR_JOBS
+              value: "true"
+            {{- end }}
+            {{- if .Values.server.kubernetes.relaxNodeSelector }}
+            - name: CAWO_K8S_RELAX_NODE_SELECTOR
+              value: "true"
+            {{- end }}
+            {{- if .Values.server.kubernetes.tlsInsecure }}
+            - name: CAWO_K8S_TLS_INSECURE
+              value: "true"
+            {{- end }}
+            {{- end }}
+            {{- if .Values.server.demoApiKey.existingSecret }}
+            - name: CAWO_DEMO_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.server.demoApiKey.existingSecret | quote }}
+                  key: {{ .Values.server.demoApiKey.secretKey | quote }}
+            {{- end }}
           args:
             {{- if .Values.server.enableExecutor }}
             - --executor
             {{- end }}
             {{- if .Values.carbon.mock }}
             - --mock
+            {{- end }}
+            {{- if .Values.server.kubernetes.enabled }}
+            - --k8s
+            - --k8s-namespace={{ .Release.Namespace }}
             {{- end }}
           livenessProbe:
             httpGet:

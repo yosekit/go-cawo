@@ -47,6 +47,10 @@ make up-k8s
 Скрипт выставляет для текущего кластера `insecure-skip-tls-verify: true` в `config.cawo-docker`.  
 Если `kubectl`/YAML недостаточно (иногда `client-go` не применяет флаг), в `docker-compose` по умолчанию включено `CAWO_K8S_TLS_INSECURE=true` — сервер и контроллер тогда **явно** отключают проверку TLS для K8s API (только local dev, см. `pkg/k8sclient/tls.go`).
 
+### Публичный demo (сервер, Helm, защита)
+
+Краткий runbook: [deploy/DEMO.md](deploy/DEMO.md). Chart: `deploy/helm/cawo/` — API в кластере, опционально Ingress, внешняя БД, `CAWO_DEMO_API_KEY`, `server.kubernetes.*`, `controller.relaxNodeSelector`.
+
 ## Веб-интерфейс (React + Vite)
 
 Исходники: `web/ui/`. Сборка кладёт статику в `web/dist/` и вшивается в бинарник через `embed`.

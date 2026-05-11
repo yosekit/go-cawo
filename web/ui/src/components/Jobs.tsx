@@ -249,6 +249,8 @@ function JobDetailsPanel({ job, onClose, onDeleted }: JobDetailsPanelProps) {
   );
 }
 
+type WorkloadPreset = 'light' | 'stress' | 'custom';
+
 const defaultNewJobForm = () => ({
   name: `web-job-${Date.now()}`,
   type: 'batch' as 'batch' | 'realtime',
@@ -259,6 +261,9 @@ const defaultNewJobForm = () => ({
   preferred_regions: 'NO, FR',
   scheduling_strategy: '' as '' | 'greenest' | 'balanced' | 'cheapest' | 'fastest',
   max_carbon_intensity: '',
+  workload_preset: 'light' as WorkloadPreset,
+  container_image: 'polinux/stress',
+  container_command_json: '["stress", "--cpu", "1", "--timeout", "600s"]',
 });
 
 export default function Jobs() {
@@ -324,6 +329,36 @@ export default function Jobs() {
         }
         body.constraints = constraints;
       }
+
+      if (newJobForm.workload_preset === 'stress') {
+        const nCpu = Math.min(Math.max(newJobForm.cpu, 1), 4);
+        const sec = Math.max(30, newJobForm.duration_minutes * 60);
+        body.container_image = 'polinux/stress';
+        body.container_command = ['stress', '--cpu', String(nCpu), '--timeout', `${sec}s`];
+      } else if (newJobForm.workload_preset === 'custom') {
+        const img = newJobForm.container_image.trim();
+        if (!img) {
+          setCreateJobError('container_image: укажите образ');
+          setCreateJobLoading(false);
+          return;
+        }
+        let cmd: unknown;
+        try {
+          cmd = JSON.parse(newJobForm.container_command_json.trim() || '[]');
+        } catch {
+          setCreateJobError('container_command: невалидный JSON-массив');
+          setCreateJobLoading(false);
+          return;
+        }
+        if (!Array.isArray(cmd) || !cmd.every((x) => typeof x === 'string')) {
+          setCreateJobError('container_command: нужен JSON-массив строк (argv)');
+          setCreateJobLoading(false);
+          return;
+        }
+        body.container_image = img;
+        body.container_command = cmd as string[];
+      }
+
       await createJob(body);
       await refresh();
       setShowNewJobModal(false);
@@ -497,6 +532,56 @@ export default function Jobs() {
                       <option value="fastest">fastest</option>
                     </select>
                   </label>
+                  <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                    Нагрузка (workload)
+                    <select
+                      className="input"
+                      value={newJobForm.workload_preset}
+                      onChange={(e) =>
+                        setNewJobForm((f) => ({
+                          ...f,
+                          workload_preset: e.target.value as WorkloadPreset,
+                        }))
+                      }
+                    >
+                      <option value="light">Лёгкая (busybox sleep — по умолчанию API)</option>
+                      <option value="stress">CPU stress (polinux/stress)</option>
+                      <option value="custom">Свой образ и argv (JSON)</option>
+                    </select>
+                  </label>
+                  {newJobForm.workload_preset === 'stress' && (
+                    <p className="text-xs text-muted leading-relaxed">
+                      Используется <span className="font-mono">stress --cpu</span> до{' '}
+                      {Math.min(Math.max(newJobForm.cpu, 1), 4)} потоков и таймаут{' '}
+                      {Math.max(30, newJobForm.duration_minutes * 60)}s. При необходимости прогрейте образ на нодах
+                      заранее.
+                    </p>
+                  )}
+                  {newJobForm.workload_preset === 'custom' && (
+                    <>
+                      <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                        container_image
+                        <input
+                          className="input font-mono text-xs"
+                          value={newJobForm.container_image}
+                          onChange={(e) =>
+                            setNewJobForm((f) => ({ ...f, container_image: e.target.value }))
+                          }
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1.5 text-sm text-muted-fg">
+                        container_command (JSON-массив строк)
+                        <textarea
+                          className="input min-h-[88px] font-mono text-xs"
+                          value={newJobForm.container_command_json}
+                          onChange={(e) =>
+                            setNewJobForm((f) => ({ ...f, container_command_json: e.target.value }))
+                          }
+                          spellCheck={false}
+                        />
+                      </label>
+                    </>
+                  )}
                   {createJobError && <p className="text-sm text-danger">{createJobError}</p>}
                   <div className="flex flex-wrap justify-end gap-2 pt-2">
                     <button

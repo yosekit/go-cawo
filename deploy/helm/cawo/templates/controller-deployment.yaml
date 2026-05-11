@@ -42,12 +42,20 @@ spec:
           {{- end }}
           resources:
             {{- toYaml .Values.controller.resources | nindent 12 }}
-          {{- if and (not .Values.carbon.mock) .Values.carbon.apiKeySecret }}
+          {{- $relax := .Values.controller.relaxNodeSelector }}
+          {{- $ems := and (not .Values.carbon.mock) .Values.carbon.apiKeySecret }}
+          {{- if or $relax $ems }}
           env:
+            {{- if $relax }}
+            - name: CAWO_K8S_RELAX_NODE_SELECTOR
+              value: "true"
+            {{- end }}
+            {{- if $ems }}
             - name: ELECTRICITY_MAPS_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.carbon.apiKeySecret | quote }}
                   key: {{ .Values.carbon.apiKeySecretKey | quote }}
+            {{- end }}
           {{- end }}
 {{- end }}

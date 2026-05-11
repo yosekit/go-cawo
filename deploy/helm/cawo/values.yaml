@@ -2,6 +2,8 @@
 
 controller:
   enabled: true
+  # Одна нода / без лейблов cawo.io/region на нодах (как orchestrator/pod_template RELAX).
+  relaxNodeSelector: false
   # Для контроллера без leader election держите 1; иначе возможны гонки при создании Pod.
   replicaCount: 1
   image:
@@ -58,6 +60,31 @@ postgres:
 
 server:
   enabled: false
+  # Если true и задан externalDatabase — API поднимается без Postgres из chart (секрет credentials в Kubernetes).
+  externalDatabase:
+    enabled: false
+    host: ""
+    port: 5432
+    sslMode: disable
+    # Secret в namespace релиза; ключи по умолчанию совпадают с chart Secret для Postgres.
+    existingSecret: ""
+    secretKeys:
+      username: postgres-user
+      password: postgres-password
+      database: postgres-db
+  serviceAccount:
+    create: true
+    name: ""
+  kubernetes:
+    enabled: false
+    # Namespace задаётся тем же `-n ...`, что и helm install (`CAWO_K8S_NAMESPACE`).
+    relaxNodeSelector: false
+    requireK8sForJobs: false
+    tlsInsecure: false
+  # Если задано имя Secret — ключ CAWO читается в под (заголовок X-Cawo-Demo-Key / Bearer или только /api и /metrics).
+  demoApiKey:
+    existingSecret: ""
+    secretKey: demo-api-key
   replicaCount: 1
   image:
     repository: cawo-server
@@ -74,3 +101,13 @@ server:
       cpu: 100m
       memory: 256Mi
   enableExecutor: false
+  ingress:
+    enabled: false
+    className: ""
+    host: ""
+    path: /
+    pathType: Prefix
+    annotations: {}
+    tls:
+      enabled: false
+      secretName: ""

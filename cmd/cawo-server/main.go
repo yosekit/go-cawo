@@ -80,6 +80,7 @@ func main() {
 		KubernetesNamespace:  k8sNS,
 		KubernetesKubeconfig: kcfg,
 		RequireK8sForJobs:    requireK8s,
+		DemoAPIKey:           strings.TrimSpace(os.Getenv("CAWO_DEMO_API_KEY")),
 	}
 
 	server, err := api.NewServer(serverCfg)
