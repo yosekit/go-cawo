@@ -98,7 +98,7 @@ db-reset:
 
 up:
 	docker compose up -d --build
-	@echo "CAWO stack запущен (postgres + server). API: http://localhost:$${CAWO_SERVER_PORT:-8080}, UI: /web/app/"
+	@echo "CAWO stack запущен (postgres + server). API: http://localhost:$${CAWO_SERVER_PORT:-8080}, UI: /dashboard/"
 
 up-k8s:
 	docker compose --profile k8s up -d --build

@@ -35,7 +35,7 @@ curl -sS "http://$(kubectl -n cawo get svc cawo-cawo-api -o jsonpath='{.spec.clu
 
 ```bash
 kubectl -n cawo port-forward svc/cawo-cawo-api 8080:8080
-# панель: http://localhost:8080/dashboard
+# панель: http://localhost:8080/dashboard/  (лендинг: /)
 ```
 
 Имена сервисов зависят от имени релиза (`cawo` → `cawo-cawo-api` при `Chart.Name` cawo).

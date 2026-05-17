@@ -49,7 +49,7 @@ func shouldSkipMetricsPath(p, metricsPath string) bool {
 	if p == metricsPath || p == "/health" || p == "/ready" || p == "/api/v1/docs" || p == "/dashboard" {
 		return true
 	}
-	if strings.HasPrefix(p, "/swagger/") || strings.HasPrefix(p, "/web/app") {
+	if strings.HasPrefix(p, "/swagger/") || strings.HasPrefix(p, "/dashboard/") || strings.HasPrefix(p, "/web/app") {
 		return true
 	}
 	return false

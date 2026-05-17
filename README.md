@@ -19,7 +19,7 @@ docker compose ps
 curl http://localhost:8080/api/v1/health
 ```
 
-Панель (React SPA): `http://localhost:8080/web/app/` (редирект с `/dashboard`)
+Панель (React SPA): `http://localhost:8080/dashboard/` (лендинг: `/`)
 
 ### Kubernetes (UI + controller) в Docker
 

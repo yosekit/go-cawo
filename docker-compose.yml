@@ -1,6 +1,6 @@
 # Полный локальный стек CAWO:
 # - postgres: обязательная БД
-# - server: основной API + React UI /web/app/ (редирект /dashboard)
+# - server: основной API + React UI /dashboard/ (лендинг /)
 # - controller: Kubernetes reconcile-loop (опционально, профиль k8s)
 #
 # Быстрый старт:

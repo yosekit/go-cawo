@@ -41,7 +41,7 @@ func CORSMiddleware() gin.HandlerFunc {
 	}
 }
 
-// DemoAPIKeyMiddleware ограничивает доступ к /api и к пути Prometheus; статика /web/app и проверки /health остаются без ключа.
+// DemoAPIKeyMiddleware ограничивает доступ к /api и к пути Prometheus; лендинг /, панель /dashboard и /health остаются без ключа.
 func DemoAPIKeyMiddleware(expectedKey, metricsPath string) gin.HandlerFunc {
 	exp := strings.TrimSpace(expectedKey)
 	mp := strings.TrimSpace(metricsPath)

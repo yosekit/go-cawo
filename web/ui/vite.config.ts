@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 // Сборка в web/dist — отдаётся Go через embed
 export default defineConfig({
   plugins: [react()],
-  base: "/web/app/",
+  base: "/dashboard/",
   build: {
     outDir: "../dist",
     emptyOutDir: true,
