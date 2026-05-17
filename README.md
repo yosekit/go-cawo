@@ -49,7 +49,7 @@ make up-k8s
 
 ### Публичный demo (сервер, Helm, защита)
 
-Краткий runbook: [deploy/DEMO.md](deploy/DEMO.md). Chart: `deploy/helm/cawo/` — API в кластере, опционально Ingress, внешняя БД, `CAWO_DEMO_API_KEY`, `server.kubernetes.*`, `controller.relaxNodeSelector`.
+Краткий runbook: [deploy/DEMO.md](deploy/DEMO.md). Demo-авторизация (A+B): [deploy/DEMO-AUTH.md](deploy/DEMO-AUTH.md). Chart: `deploy/helm/cawo/` — API в кластере, опционально Ingress, внешняя БД, `CAWO_DEMO_API_KEY`, `server.kubernetes.*`, `controller.relaxNodeSelector`.
 
 ## Веб-интерфейс (React + Vite)
 

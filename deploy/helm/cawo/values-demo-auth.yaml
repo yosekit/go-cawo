@@ -1,0 +1,5 @@
+# Подключение demo API key (Secret cawo-demo создаётся scripts/setup-demo-auth.sh).
+server:
+  demoApiKey:
+    existingSecret: cawo-demo
+    secretKey: demo-api-key
