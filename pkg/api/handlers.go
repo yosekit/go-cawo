@@ -24,9 +24,11 @@ type Handler struct {
 	k8sDesired bool
 	// requireK8sCR — без клиента к кластеру CreateJob не допускается.
 	requireK8sCR bool
+	// demoLimits — ограничения публичного demo-стенда (см. demo_limits.go).
+	demoLimits DemoLimits
 }
 
-func NewHandler(storage storage.Storage, scheduler *scheduler.Scheduler, m *metrics.Metrics, k8s *K8sRuntime, k8sDesired, requireK8sCR bool) *Handler {
+func NewHandler(storage storage.Storage, scheduler *scheduler.Scheduler, m *metrics.Metrics, k8s *K8sRuntime, k8sDesired, requireK8sCR bool, demo DemoLimits) *Handler {
 	return &Handler{
 		storage:      storage,
 		scheduler:    scheduler,
@@ -34,7 +36,19 @@ func NewHandler(storage storage.Storage, scheduler *scheduler.Scheduler, m *metr
 		k8s:          k8s,
 		k8sDesired:   k8sDesired,
 		requireK8sCR: requireK8sCR,
+		demoLimits:   demo,
 	}
+}
+
+func (h *Handler) activeJobCount() int {
+	if h == nil || h.storage == nil {
+		return 0
+	}
+	st, err := h.storage.GetStats()
+	if err != nil {
+		return 0
+	}
+	return int(st.ActiveJobs)
 }
 
 func (h *Handler) CreateJob(c *gin.Context) {
@@ -53,6 +67,11 @@ func (h *Handler) CreateJob(c *gin.Context) {
 			Error:   "kubernetes_unavailable",
 			Message: "требуется рабочий kubeconfig (CAWO_K8S_ENABLED и доступ к API-серверу кластера); см. логи сервера",
 		})
+		return
+	}
+
+	if err := h.demoLimits.ValidateCreateJob(&req, h.activeJobCount()); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "demo_limit_exceeded", Message: err.Error()})
 		return
 	}
 
@@ -235,6 +254,11 @@ func (h *Handler) GetRecommendations(c *gin.Context) {
 			Error:   "invalid_request",
 			Message: err.Error(),
 		})
+		return
+	}
+
+	if err := h.demoLimits.ValidateRecommendation(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "demo_limit_exceeded", Message: err.Error()})
 		return
 	}
 

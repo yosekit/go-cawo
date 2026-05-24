@@ -81,6 +81,7 @@ func main() {
 		KubernetesKubeconfig: kcfg,
 		RequireK8sForJobs:    requireK8s,
 		DemoAPIKey:           strings.TrimSpace(os.Getenv("CAWO_DEMO_API_KEY")),
+		DemoLimits:           api.DemoLimitsFromEnv(),
 	}
 
 	server, err := api.NewServer(serverCfg)

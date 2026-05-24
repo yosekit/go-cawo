@@ -17,19 +17,23 @@ import (
 )
 
 type K8sHandler struct {
-	rt *K8sRuntime
+	rt             *K8sRuntime
+	demoLimits     DemoLimits
+	activeJobCount func() int
 }
 
-func NewK8sHandler(rt *K8sRuntime) *K8sHandler {
-	return &K8sHandler{rt: rt}
+func NewK8sHandler(rt *K8sRuntime, demo DemoLimits, activeJobCount func() int) *K8sHandler {
+	return &K8sHandler{rt: rt, demoLimits: demo, activeJobCount: activeJobCount}
 }
 
 // K8sRegistration передаётся в RegisterK8sAPI: при Desired и без Runtime (ошибка инициализации) доступен только /meta с текстом ошибки.
 type K8sRegistration struct {
-	Desired   bool
-	Namespace string
-	Runtime   *K8sRuntime
-	InitError error
+	Desired        bool
+	Namespace      string
+	Runtime        *K8sRuntime
+	InitError      error
+	DemoLimits     DemoLimits
+	ActiveJobCount func() int
 }
 
 // RegisterK8sAPI регистрирует /api/v1/k8s/*.
@@ -56,7 +60,7 @@ func RegisterK8sAPI(r *gin.RouterGroup, reg K8sRegistration) {
 		})
 		return
 	}
-	h := NewK8sHandler(reg.Runtime)
+	h := NewK8sHandler(reg.Runtime, reg.DemoLimits, reg.ActiveJobCount)
 	g.GET("/meta", h.Meta)
 	g.GET("/cawojobs", h.ListCAWOJobs)
 	g.GET("/cawojobs/:name", h.GetCAWOJob)
@@ -137,6 +141,14 @@ func (h *K8sHandler) CreateCAWOJob(c *gin.Context) {
 	name := strings.TrimSpace(req.MetadataName)
 	if name == "" {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "metadata_name is required"})
+		return
+	}
+	active := 0
+	if h.activeJobCount != nil {
+		active = h.activeJobCount()
+	}
+	if err := h.demoLimits.ValidateCAWOJobSpec(&req.Spec, active); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "demo_limit_exceeded", Message: err.Error()})
 		return
 	}
 	obj := buildCAWOJobUnstructured(ns, name, &req.Spec, nil)

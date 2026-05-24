@@ -3,3 +3,6 @@ server:
   demoApiKey:
     existingSecret: cawo-demo
     secretKey: demo-api-key
+  # Лимиты demo-стенда (pkg/api/demo_limits.go)
+  demoLimits:
+    enabled: true

@@ -119,6 +119,10 @@ spec:
                   name: {{ .Values.server.demoApiKey.existingSecret | quote }}
                   key: {{ .Values.server.demoApiKey.secretKey | quote }}
             {{- end }}
+            {{- if .Values.server.demoLimits.enabled }}
+            - name: CAWO_DEMO_LIMITS_ENABLED
+              value: "true"
+            {{- end }}
           args:
             {{- if .Values.server.enableExecutor }}
             - --executor

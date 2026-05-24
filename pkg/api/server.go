@@ -43,6 +43,8 @@ type ServerConfig struct {
 
 	// DemoAPIKey непустой — для маршрутов /api/* (кроме GET /api/v1/docs) и Prometheus /metrics требуется заголовок X-Cawo-Demo-Key или Bearer.
 	DemoAPIKey string
+	// DemoLimits — лимиты публичного стенда (см. demo_limits.go, CAWO_DEMO_LIMITS_ENABLED).
+	DemoLimits DemoLimits
 }
 
 type Server struct {
@@ -122,6 +124,9 @@ func NewServer(config ServerConfig) (*Server, error) {
 		router.Use(DemoAPIKeyMiddleware(dk, metricsPath))
 		log.Println("CAWO_DEMO_API_KEY: защита /api (кроме GET /api/v1/docs) и метрик")
 	}
+	if config.DemoLimits.Enabled {
+		log.Println("CAWO demo limits: включены (CPU/RAM/образы/активные задачи — см. pkg/api/demo_limits.go)")
+	}
 
 	if prom != nil {
 		router.GET(metricsPath, gin.WrapH(prom.Handler()))
@@ -170,7 +175,7 @@ func NewServer(config ServerConfig) (*Server, error) {
 		}
 	}
 
-	handler := NewHandler(store, sched, prom, k8sRT, config.KubernetesEnabled, config.RequireK8sForJobs)
+	handler := NewHandler(store, sched, prom, k8sRT, config.KubernetesEnabled, config.RequireK8sForJobs, config.DemoLimits)
 
 	v1 := router.Group("/api/v1")
 	{
@@ -194,11 +199,20 @@ func NewServer(config ServerConfig) (*Server, error) {
 			log.Println("✓ Executor endpoints enabled")
 		}
 
+		activeCount := func() int {
+			st, err := store.GetStats()
+			if err != nil {
+				return 0
+			}
+			return int(st.ActiveJobs)
+		}
 		RegisterK8sAPI(v1, K8sRegistration{
-			Desired:   config.KubernetesEnabled,
-			Namespace: config.KubernetesNamespace,
-			Runtime:   k8sRT,
-			InitError: k8sInitErr,
+			Desired:        config.KubernetesEnabled,
+			Namespace:      config.KubernetesNamespace,
+			Runtime:        k8sRT,
+			InitError:      k8sInitErr,
+			DemoLimits:     config.DemoLimits,
+			ActiveJobCount: activeCount,
 		})
 	}
 

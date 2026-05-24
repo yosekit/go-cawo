@@ -85,6 +85,9 @@ server:
   demoApiKey:
     existingSecret: ""
     secretKey: demo-api-key
+  # Demo-стенд: лимиты CPU/RAM/образов (pkg/api/demo_limits.go). Авто-вкл. при CAWO_DEMO_API_KEY, если enabled не задан.
+  demoLimits:
+    enabled: false
   replicaCount: 1
   image:
     repository: cawo-server
